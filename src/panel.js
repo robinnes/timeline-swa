@@ -233,7 +233,7 @@ export function setSidebarViewReadOnly(vw) {
 
 // hyperlink clicks within label and details
 for (const txt of displayTextAreas) {
-  txt.addEventListener('click', (e) => {
+  txt.addEventListener('click', async (e) => {
     const a = e.target.closest("a");
     if (!a) return;
 
@@ -243,7 +243,8 @@ for (const txt of displayTextAreas) {
     
     if (tl || tag || item) {
       const locator = {tl, tag, item};
-      followHyperlink(locator, true, appState.selected.view, true);
+      const background = e.ctrlKey || e.metaKey;
+      followHyperlink(locator, appState.selected.view, background);
     }
   });
 }

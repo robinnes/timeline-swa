@@ -84,7 +84,7 @@ export function initTagsUI() {
 
         const action = actionBtn.dataset.tagAction;
         //if (action === 'child') addChild(tagId);
-        if (action === 'link') copyLink(tagId);
+        if (action === 'link') copyLink(tagId, e);
         if (action === 'up') moveTag(tagId, -1);
         if (action === 'down') moveTag(tagId, +1);
         if (action === 'indent') indentTag(tagId);
@@ -217,7 +217,7 @@ function addChild(parentId) {
   addTag({ asChild: true });
 }
 
-function copyLink(tagID) {
+function copyLink(tagID, e) {
   selectedTagId = tagID;
   const tl = currentTimeline();
   const tag = tl.tags.find(t => t.id === tagID);
@@ -228,7 +228,8 @@ function copyLink(tagID) {
   navigator.clipboard.writeText(link);
 
   const locator = {tl:tl._file, tag:tagID, item:null};
-  followHyperlink(locator, true, appState.selected.view, false);
+  const background = e.ctrlKey || e.metaKey;
+  followHyperlink(locator, appState.selected.view, background);
 }
 
 function beginRename(tagId) {

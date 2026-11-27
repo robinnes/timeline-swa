@@ -317,7 +317,8 @@ function canvasClick(e) {
       tag: element.getAttribute("tag"),
       item: element.getAttribute("item")
     };
-    followHyperlink(locator, true, vw, false);
+    const background = e.ctrlKey || e.metaKey;
+    followHyperlink(locator, vw, background);
     return;
   }
 
@@ -744,11 +745,21 @@ export function getView(tl, tagID, origVw=null) {
   return newView;
 }
 
-export function openView(tl, tagID=null, origVw=null) {
+export function openView(tl, tagID=null, origVw=null, background=false) {
   const view = getView(tl, tagID, origVw);
   if (!view) return;
 
-  focusView(view, true);
+  //focusView(view, true);
+  positionViews(true);
+  
+  if (!background) {
+    const p = positionForView(view);
+    appState.zoom = {isZooming:true, origOffset:appState.offsetMs, newOffset:p.offsetMs, origMsPerPx:appState.msPerPx, newMsPerPx:p.msPerPx};
+    appState.selected.view = view;
+    appState.selected.item = null;
+  } else {
+    appState.zoom = {isZooming:true};
+  }
 
   return view;
 }
@@ -757,11 +768,12 @@ function isTimelineId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export async function followHyperlink(locator, focus=false, origVw=null, forceDisplay=false, ) {
+export async function followHyperlink(locator, origVw, background=false) {
   /*
    * locator:      {tl, tag, item}
-   * focus/origVw: (optional) whether to focus on new view, animate from origVw
-   * forceDisplay: (optional) whether to force side panel open for target
+   * origVw:       if appropriate, which view the event originates from (for positioning)
+   * select:       whether to select the view
+   * zoom:         whether to reposition the canvas to the view
    */
 
   // identify/load timeline
@@ -781,10 +793,10 @@ export async function followHyperlink(locator, focus=false, origVw=null, forceDi
 
   if (!locator.item) {
     // identify and potentially load view
-    const vw = openView(tl, locator.tag, origVw);
+    const vw = openView(tl, locator.tag, origVw, background);
 
-    if (vw && focus) {
-      const display = sidebarIsOpen() || forceDisplay;
+    if (vw && !background) {
+      const display = sidebarIsOpen();
       openSelectedView(display);
     }
 
@@ -798,14 +810,16 @@ export async function followHyperlink(locator, focus=false, origVw=null, forceDi
     if (!vw) return;
 
     positionViews(true);
-    appState.selected.view = vw;
-    appState.selected.timeline = tl;
-    appState.selected.item = item;
+    if (!background) {
+      appState.selected.view = vw;
+      appState.selected.timeline = tl;
+      appState.selected.item = item;
+    }
 
     const zoom = (item.itemType==="period");
     zoomToItem(item, zoom);
     
-    if (sidebarIsOpen()) {
+    if (sidebarIsOpen() && !background) {
       openSelectedItem(false);
     }
   }
@@ -821,7 +835,7 @@ export async function followURLParams() {
       tag: params.get("tag"),
       item: params.get("item")
     };
-    await followHyperlink(locator);
+    await followHyperlink(locator, null, true);
     if (appState.views.length > 0) centerOnView(appState.views[appState.views.length-1]);
   }
 }
