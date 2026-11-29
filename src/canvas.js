@@ -332,9 +332,10 @@ function canvasClick(e) {
     } else {
       if (appState.selected.item) {  // there can be a selected item but sidebar not open
         appState.selected.item = null;
-        draw();
+        //draw();
       }
     }
+    draw();
     return;
   }
 
@@ -762,6 +763,7 @@ export function openView(tl, tagID=null, origVw=null, background=false) {
     appState.zoom = {isZooming:true, origOffset:appState.offsetMs, newOffset:p.offsetMs, origMsPerPx:appState.msPerPx, newMsPerPx:p.msPerPx};
     appState.selected.view = view;
     appState.selected.item = null;
+    openSelectedView(false);
   } else {
     appState.zoom = {isZooming:true};
   }
