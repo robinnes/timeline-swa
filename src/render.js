@@ -7,11 +7,16 @@ const thumbCache = new Map(); // key: dataUrl, value: HTMLImageElement
 
 /***************************** Utilities *****************************/
 
-export function zoomSpec(i) {
+export function zoomSpec(ip) {
+  const i = ip.item;
   const factor = Math.log10(appState.msPerPx);
-  const fadeNear = (i.itemType==='period');  // periods fade when zoomed in
-  const maxBright = i.itemType==='event' ? 1 : 0.6;  // display events at max brightness
-  const z = i.itemType==='event' ? ZOOM.EVENT_MASTER[i.prominence-1] : ZOOM.PERIOD_MASTER[i.prominence-1];
+  const fadeNear = (i.itemType==='period');
+  const maxBright = i.itemType==='event' ? 1 : 0.6;
+
+  const z = i.itemType==='event'
+    ? ZOOM.EVENT_MASTER[ip._prominence-1]
+    : ZOOM.PERIOD_MASTER[ip._prominence-1];
+
   const size = (Math.max((z.threshold + ZOOM.PERSISTENCE - factor), 0) * z.growth) + ZOOM.SIZE_ADJ;
   const fade = (factor > z.threshold) ?
       Math.max((z.threshold + ZOOM.FADE_IN - factor) * (maxBright / ZOOM.FADE_IN), 0) :
@@ -502,7 +507,7 @@ function getLabelPosition(ip, y) {
 
   } else if (ip.yOffset === -1) {
     // label below y
-    const spec = zoomSpec(i);
+    const spec = zoomSpec(ip);
     const thickness = spec.size;
     let xFrom = Math.round(Util.timeToPx(i._tFrom));
     let xTo = Math.round(Util.timeToPx(i._tTo));
@@ -537,7 +542,7 @@ function drawLabelAbove(ip, highlight) {
   const i = ip.item;
   const y = ip.yPos;
   const p = getLabelPosition(ip, y);
-  const spec = zoomSpec(i);
+  const spec = zoomSpec(ip);
   const lineTop = y - (spec.size/2);
   const brightness = highlight ? 0.8 : 0.4;
 
@@ -558,7 +563,7 @@ function drawLabelBelow(ip, highlight) {
   const i = ip.item;
   const y = ip.yPos;
   const p = getLabelPosition(ip, y);
-  const spec = zoomSpec(i);
+  const spec = zoomSpec(ip);
   let zoomFade = spec.fade;
 
   if (highlight) zoomFade = DRAW.LABEL_BRIGHTNESS; // label text always bright when highlighted
@@ -578,7 +583,7 @@ function drawItemLine(ip, highlight) {
   let xFadeLeft = Util.timeToPx(i._fLeft);
   let xFadeRight = Util.timeToPx(i._fRight);
   const y = ip.yPos;
-  const spec = zoomSpec(i);
+  const spec = zoomSpec(ip);
   const height = Math.round(spec.size);
   const fade = spec.fade;
   const top = y - height / 2;  // looks better not rounded
@@ -689,9 +694,9 @@ function registerItems(vw) {
     for (let prom = DRAW.MAX_SIGNIFICANCE; prom > 0; prom--) {
       
       // process each item (determined to be visible) of this prominence
-      vw.itemPos.filter(ip => ip.item.itemType===iType && ip.item.prominence===prom && ip.yOffset !== null).forEach(ip => {
+      vw.itemPos.filter(ip => ip.item.itemType===iType && ip._prominence===prom && ip.yOffset !== null).forEach(ip => {
         const i = ip.item;
-        const spec = zoomSpec(i);
+        const spec = zoomSpec(ip);
         const height = spec.size;
         const x = Util.timeToPx(i._date);
         let left = Math.round(Util.timeToPx(i._tFrom));
@@ -800,9 +805,9 @@ function positionLabelsForVw(vw){
   for (let prom = DRAW.MAX_SIGNIFICANCE; prom > 0; prom--) {
     
     // process each item of this prominence
-    newItemPosArray.filter(ip => ip.item.prominence === prom).forEach(ip => {
+    newItemPosArray.filter(ip => ip._prominence === prom).forEach(ip => {
       const i = ip.item;
-      const spec = zoomSpec(i);
+      const spec = zoomSpec(ip);
 
       if (spec.fade===0 && !(i===appState.selected.item)) return; // too small to display (except selected item)
       if (!spec.displayLabel) { ip.yOffset = 0; return; }   // don't position if...

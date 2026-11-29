@@ -79,7 +79,7 @@
                     </div>
                     <textarea id="edit-item-label" class="edit-textarea" rows="2"></textarea>
                   </section>
-
+                  
                   <!-- Thumbnail section -->
                   <section class="sidebar__section">
                     <label for="select-thumbnail-btn" class="control-label">Thumbnail</label>
@@ -125,7 +125,7 @@
                       </div>
                     </div>
                   </section>
-                    <!-- Prominence section -->
+                    <!-- Prominence section 
                   <section class="sidebar__section">
                     <label class="control-label">Prominence</label>
                     <div class="prominence-slider">
@@ -138,7 +138,36 @@
                         <span>5</span>
                       </div>
                     </div>
+                  </section> -->
+                  <!-- Prominence section -->
+                  <section class="sidebar__section">
+                    <div class="control-label-row">
+                      <label for="item-prominence" class="control-label">
+                        Prominence
+                      </label>
+
+                      <div id="prominence-override" class="prominence-override" hidden>
+                        <span id="prominence-override-label"></span>
+                        <button id="prominence-reset"
+                                type="button"
+                                class="tagmgr__iconbtn"
+                                title="Use default"
+                                aria-label="Use default">↶</button>
+                      </div>
+                    </div>
+
+                    <div class="prominence-slider">
+                      <input type="range" id="item-prominence" min="1" max="5" step="1"/>
+                      <div class="prominence-labels">
+                        <span>1</span>
+                        <span>2</span>
+                        <span>3</span>
+                        <span>4</span>
+                        <span>5</span>
+                      </div>
+                    </div>
                   </section>
+
                   <!-- Color section -->
                   <section class="sidebar__section">
                     <div class="color-selectors">
