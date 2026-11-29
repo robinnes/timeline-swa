@@ -323,6 +323,9 @@ function canvasClick(e) {
   }
 
   if (appState.highlighted.idx === -1) {
+    appState.selected.view = null;
+    appState.selected.item = null;
+
     // clicked in open space; if side panel is open then close it
     if (sidebarIsOpen()) {
       closeSidebar();
@@ -359,7 +362,10 @@ function canvasClick(e) {
 
   } else if (elem.type === 'button') {
     if (elem.subType === 'close-timeline') closeView(elem.view); 
-    else if (elem.subType === 'add-item') addNewItem(elem.view);
+    else if (elem.subType === 'add-item') {
+      const keyModifier = e.shiftKey;
+      addNewItem(elem.view, keyModifier);
+    }
     else if (elem.subType === 'About') window.open("./about/", "_blank", "noopener");
   }
 }
@@ -749,7 +755,6 @@ export function openView(tl, tagID=null, origVw=null, background=false) {
   const view = getView(tl, tagID, origVw);
   if (!view) return;
 
-  //focusView(view, true);
   positionViews(true);
   
   if (!background) {
@@ -810,16 +815,14 @@ export async function followHyperlink(locator, origVw, background=false) {
     if (!vw) return;
 
     positionViews(true);
-    if (!background) {
-      appState.selected.view = vw;
-      appState.selected.timeline = tl;
-      appState.selected.item = item;
-    }
+    appState.selected.view = vw;
+    appState.selected.timeline = tl;
+    appState.selected.item = item;
 
     const zoom = (item.itemType==="period");
     zoomToItem(item, zoom);
     
-    if (sidebarIsOpen() && !background) {
+    if (sidebarIsOpen()) {
       openSelectedItem(false);
     }
   }
@@ -875,7 +878,7 @@ async function closeView(viewIdx) {
   }
 }
 
-function addNewItem(viewIdx) {
+function addNewItem(viewIdx, keyModifier) {
   const vw = appState.views[viewIdx];
   const tl = timelineCache.get(vw.tlKey);
   
@@ -891,7 +894,6 @@ function addNewItem(viewIdx) {
   const prec = getTickSpec().mode;
   const midT = Util.pxToTime(getCanvasMidX());
   const ts = startOfTick(midT);
-
   var item = {
     id: Util.uuid(),
     itemType: 'event',
@@ -906,6 +908,9 @@ function addNewItem(viewIdx) {
     _timeline: tl
   };
 
+  // holding shift key creates a range instead of a point
+  if (keyModifier) item.dateSpecification = 'range';
+
   initializeItem(item);
   appState.selected.item = item;
   appState.selected.view = vw;
@@ -915,25 +920,3 @@ function addNewItem(viewIdx) {
   draw(true);
   openSelectedItem(true);
 }
-
-/*
-if (!CanvasRenderingContext2D.prototype.roundRect) {
-  // Polyfill roundRect if needed
-  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
-    if (typeof r === 'number') r = {tl:r, tr:r, br:r, bl:r};
-    else r = Object.assign({tl:0,tr:0,br:0,bl:0}, r);
-    this.beginPath();
-    this.moveTo(x + r.tl, y);
-    this.lineTo(x + w - r.tr, y);
-    this.quadraticCurveTo(x + w, y, x + w, y + r.tr);
-    this.lineTo(x + w, y + h - r.br);
-    this.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
-    this.lineTo(x + r.bl, y + h);
-    this.quadraticCurveTo(x, y + h, x, y + h - r.bl);
-    this.lineTo(x, y + r.tl);
-    this.quadraticCurveTo(x, y, x + r.tl, y);
-    this.closePath();
-    return this;
-  };
-}
-*/

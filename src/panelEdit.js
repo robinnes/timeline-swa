@@ -517,7 +517,7 @@ for (const r of itemTypeButtons) {
     initializeItem(item);
     if (tl?._mode === 'edit') markDirty(tl);
 
-    setSidebarItemReadOnly(item);
+    setSidebarItemAll(item);
     draw(true);
   });
 }
@@ -534,7 +534,7 @@ for (const r of dateSpecificationButtons) {
     initializeItem(item);
     if (tl?._mode === 'edit') markDirty(tl);
 
-    setSidebarItemReadOnly(item);
+    setSidebarItemAll(item);
     draw(true);
   });
 }

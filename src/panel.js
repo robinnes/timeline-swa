@@ -242,6 +242,7 @@ for (const txt of displayTextAreas) {
     const item = a.getAttribute("item");
     
     if (tl || tag || item) {
+      e.preventDefault();
       const locator = {tl, tag, item};
       const background = e.ctrlKey || e.metaKey;
       followHyperlink(locator, appState.selected.view, background);

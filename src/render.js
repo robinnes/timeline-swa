@@ -345,7 +345,7 @@ function registerTimelineLabel(vw) {
   }
 }
 
-function drawTimelineLabel(vw, highlight) {
+function drawTimelineLabel(vw, highlight, closeBtn) {
   const label = labelForVw(vw).label;
   const p = positionTimelineLabel(vw);
   const width = p.right - p.left;
@@ -372,7 +372,7 @@ function drawTimelineLabel(vw, highlight) {
   ctx.fillText(label, p.left + DRAW.EDGE_GAP, vw.yPos - DRAW.LABEL_LINE_HEIGHT);
 
   // close button
-  if (highlight) {
+  if (closeBtn) {
     ctx.fillStyle = 'rgb(40,40,40)';
     ctx.beginPath();
     ctx.roundRect(p.btnLeft, p.btnTop, btnSize, btnSize, btnRadius);
@@ -763,7 +763,8 @@ export function drawItems() {
   for (const vw of appState.views) {
     const tl = timelineCache.get(vw.tlKey);
     const highlight = (vw===appState.highlighted.view);
-    drawTimelineLabel(vw, highlight);  // view/timeline label
+    const selected = (vw===appState.selected.view);
+    drawTimelineLabel(vw, highlight || selected, highlight);  // view/timeline label
     if (tl._mode==="edit") {
       if (appState.selected.item?._timeline===tl) {
         const sel = vw.itemPos.find((ip) => ip.item===appState.selected.item);
