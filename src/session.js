@@ -9,8 +9,6 @@ export async function getAuthState() {
   // do not assign the retrieved userId to appState here; we need to retain it
   // as the *intended* logged user in case the session expires
 
-  //Util.showGlobalBusyCursor();
-  
   try {
     let userId = null;
 
@@ -28,65 +26,59 @@ export async function getAuthState() {
         userId = data?.clientPrincipal?.userId ?? null;
       }
     }
-
     return userId;
 
   } finally {
-    //Util.hideGlobalBusyCursor();
   }
 }
 
 /******************************* Session management *******************************/
 
 export function saveSessionState(complete = false) {
-  
-  const userId = appState.authentication.userId;
-  let state;
 
-  if (!complete) {  
-    // persist only basic session info (which timelines are loaded and views displayed)
-    state = {
-      userId: userId,
-      openTimelines: Array.from(timelineCache.values(), tl => tl._file),
-      openViews: appState.views
-        .map(v => {
-          return {
-            tlKey: v.tlKey,
-            file: v.file,
-            scope: v.scope,
-            tagFilter: v.tagFilter
-          }
-        })
-    };
-  } else {
-    // persist timeline data and canvas state, too
-    state = {
-      userId: userId,
-      cachedTimelines: Array.from(timelineCache.values(), tl => {
-        return {
+  // record logged user, timelines, views, etc.
+  let state = {
+    userId: appState.authentication.userId,
+    openTimelines: Array.from(timelineCache.values(), tl => {
+      const location = (complete && tl._dirty) ? 'session' : 'storage';
+      return {file:tl._file, location:location};
+    }),
+    openViews: appState.views.map(v => {
+      return {
+        tlKey: v.tlKey, 
+        scope: v.scope,
+        tagFilter: v.tagFilter
+      }
+    })
+  }
+
+  // if complete=true, also persist dirty timelines in their entirety
+  if (complete) {
+    state.msPerPx = appState.msPerPx;
+    state.offsetMs = appState.offsetMs;
+
+    // if directed to save 'complete' state then persist all dirty timelines
+    timelineCache.values().forEach(tl => {
+      if (tl._dirty) {
+        const key = tl._file;
+        const item = {
           file: tl._file,
           scope: tl._scope,
           mode: tl._mode,
           dirty: tl._dirty,
           timeline: timelineString(tl)
-        }
-      }),
-      openViews: appState.views.map(v => {
-        return {
-          tlKey: v.tlKey, 
-          scope: v.scope,
-          tagFilter: v.tagFilter
-        }
-      }),
-      msPerPx: appState.msPerPx,
-      offsetMs: appState.offsetMs
-    }
+        };
+        setSessionItem(key, item);
+      }
+    });
   }
+
   sessionStorage.setItem("timelineSession", JSON.stringify(state));
 }
 
 export async function restoreSessionState() {
 
+  // retrieve session state
   const raw = sessionStorage.getItem("timelineSession");
   if (!raw) return;
   const state = JSON.parse(raw);
@@ -110,26 +102,26 @@ export async function restoreSessionState() {
     }
   }
 
-  // reload openTimelines from database
+  // reload timelines from database or session storage (dirty)
   if (state.openTimelines) {
-    for (const file of state.openTimelines) {
-      if (file) await loadTimeline(file);
+    for (const ot of state.openTimelines) {
+      if (ot.location==='storage') {
+        await loadTimeline(ot.file);
+      } else {
+        const item = getSessionItem(ot.file);
+        const timeline = JSON.parse(item.timeline);
+        timeline._file = item.file;
+        timeline._scope = item.scope;
+        timeline._mode = item.mode;
+        timeline._dirty = item.dirty;
+        initializeTimeline(timeline);
+        timelineCache.set(timeline._key, timeline);
+
+        clearSessionItem(ot.file);
+      }
     }
   }
-    
-  // restore cachedTimelines from session
-  if (state.cachedTimelines) {
-    for (const tl of state.cachedTimelines) {
-      const timeline = JSON.parse(tl.timeline);
-      timeline._file = tl.file;
-      timeline._scope = tl.scope;
-      timeline._mode = tl.mode;
-      timeline._dirty = tl.dirty;
-      initializeTimeline(timeline);
-      timelineCache.set(timeline._key, timeline);
-    }
-  }
-  
+
   // restore views (including tag-filtered timelines)
   state.openViews.forEach(v => {
     const view = {
@@ -161,4 +153,20 @@ export async function restoreSessionState() {
 
 export function clearSessionState() {
   sessionStorage.removeItem('timelineSession');
+}
+
+
+/******************************* Session storage *******************************/
+
+function setSessionItem(key, item) {
+  sessionStorage.setItem(key, JSON.stringify(item));
+}
+
+function getSessionItem(key) {
+  const raw = sessionStorage.getItem(key);
+  return JSON.parse(raw);
+}
+
+function clearSessionItem(key) {
+  sessionStorage.removeItem(key);
 }
