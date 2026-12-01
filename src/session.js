@@ -36,12 +36,10 @@ export async function getAuthState() {
 /******************************* Session management *******************************/
 
 export async function saveSessionState(complete = false) {
-  const previous = readSessionProfile();
   const timelines = Array.from(timelineCache.values());
   const state = {
     userId: appState.authentication.userId,
     complete,
-    snapshotId: complete ? crypto.randomUUID() : null,
     openTimelines: timelines.map(tl => ({
       file: tl._file,
       tlKey: tl._key,
@@ -60,25 +58,27 @@ export async function saveSessionState(complete = false) {
   try {
     // Store objects directly, including any structured-cloneable image data.
     if (complete) {
+      await clearSessionItems();
       for (const tl of timelines) {
         if (tl._dirty || !tl._file) {
-          await setSessionItem(sessionItemKey(state, tl._key), tl);
+          await setSessionItem(tl._key, tl);
         }
       }
     }
     // Publish the profile only after every IndexedDB write has committed.
     sessionStorage.setItem('timelineSession', JSON.stringify(state));
   } catch (error) {
-    await discardSnapshot(state).catch(console.error);
+    if (complete) await clearSessionItems().catch(console.error);
     throw error;
   }
 
-  // The previous snapshot is no longer needed.
-  await discardSnapshot(previous).catch(console.error);
 }
 
 export async function restoreSessionState() {
   const state = readSessionProfile();
+
+  // Remove abandoned recovery records when there is no complete profile.
+  if (!state?.complete) await clearSessionItems();
   if (!state) return;
 
   const userId = appState.authentication.userId;
@@ -104,7 +104,7 @@ export async function restoreSessionState() {
   const recovered = new Map();
   for (const ot of state.openTimelines ?? []) {
     if (ot.location === 'session') {
-      const timeline = await getSessionItem(sessionItemKey(state, ot.tlKey));
+      const timeline = await getSessionItem(ot.tlKey);
       if (!timeline) throw new Error(`Missing session timeline: ${ot.tlKey}`);
       recovered.set(ot.tlKey, timeline);
     }
@@ -141,30 +141,17 @@ export async function restoreSessionState() {
 
   // Replace the recovery profile and delete its records only after restoration.
   await saveSessionState();
+  if (state.complete) await clearSessionItems();
 }
 
 export async function clearSessionState() {
-  const state = readSessionProfile();
+  await clearSessionItems();
   sessionStorage.removeItem('timelineSession');
-  await discardSnapshot(state);
 }
 
 function readSessionProfile() {
   const raw = sessionStorage.getItem('timelineSession');
   return raw ? JSON.parse(raw) : null;
-}
-
-function sessionItemKey(state, tlKey) {
-  return [state.snapshotId, tlKey];
-}
-
-async function discardSnapshot(state) {
-  if (!state?.snapshotId) return;
-  for (const ot of state.openTimelines ?? []) {
-    if (ot.location === 'session') {
-      await clearSessionItem(sessionItemKey(state, ot.tlKey));
-    }
-  }
 }
 
 /******************************* IndexedDB session storage *******************************/
@@ -224,6 +211,6 @@ function getSessionItem(key) {
   return sessionTransaction('readonly', store => store.get(key));
 }
 
-function clearSessionItem(key) {
-  return sessionTransaction('readwrite', store => store.delete(key));
+function clearSessionItems() {
+  return sessionTransaction('readwrite', store => store.clear());
 }

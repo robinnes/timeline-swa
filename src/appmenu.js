@@ -26,12 +26,10 @@ appMenuButton.addEventListener('click', () => {
 });
 
 async function openAppMenu() {
-  Util.showGlobalBusyCursor();
   await updateAppMenu();
   appMenu.classList.add('is-open');
   appMenuButton.setAttribute('aria-expanded', 'true');
   appMenuDropdown.setAttribute('aria-hidden', 'false');
-  Util.hideGlobalBusyCursor();
 }
 
 export function closeAppMenu() {
