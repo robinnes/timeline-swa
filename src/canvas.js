@@ -124,7 +124,12 @@ export function setPointerCursor() {
 
 export function draw(reposition){
   try {
-    if (reposition) positionLabels();
+    let start1, elapsed1;
+    if (reposition) {
+      start1 = performance.now();
+      positionLabels();
+      elapsed1 = performance.now() - start1;
+    }
 
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     screenElements.length = 0;  // reset list of screen elements
@@ -132,8 +137,17 @@ export function draw(reposition){
     appState.highlighted.linkIdx = -1;
     drawEnvAlert();
     drawTicks();
+
+    const start2 = performance.now();
     drawItems();
+    const elapsed2 = performance.now() - start2;
+
+    if (reposition) {
+      console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms    drawItems(): ${elapsed2.toFixed(3)} ms`);
+    }
+
     drawAboutFooter();
+
 
   } catch (err) {
     //debugAppendText(err.stack);
