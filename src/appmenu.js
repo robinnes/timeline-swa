@@ -25,11 +25,13 @@ appMenuButton.addEventListener('click', () => {
   else openAppMenu();
 });
 
-function openAppMenu() {
-  updateAppMenu();
+async function openAppMenu() {
+  Util.showGlobalBusyCursor();
+  await updateAppMenu();
   appMenu.classList.add('is-open');
   appMenuButton.setAttribute('aria-expanded', 'true');
   appMenuDropdown.setAttribute('aria-hidden', 'false');
+  Util.hideGlobalBusyCursor();
 }
 
 export function closeAppMenu() {
@@ -52,14 +54,14 @@ export async function updateAppMenu() {
   // Update Sign In/Out item
   if (userId) {
     authMenuItem.textContent = 'Sign out';
-    authMenuItem.onclick = () => {
-      clearSessionState();
+    authMenuItem.onclick = async () => {
+      await clearSessionState();
       window.location.href = '/.auth/logout';
     };
   } else {
     authMenuItem.textContent = 'Sign in';
-    authMenuItem.onclick = () => {
-      saveSessionState(true);
+    authMenuItem.onclick = async () => {
+      await saveSessionState(true);
       window.location.href = '/.auth/login/auth0';
     };
   }

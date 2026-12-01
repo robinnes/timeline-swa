@@ -375,7 +375,7 @@ async function checkSession() {
   
   const ok = await showModalDialog({message: 'Session timeout.  Click OK to sign in.'});
   if (ok) {
-    saveSessionState(true);
+    await saveSessionState(true);
     window.location.href = '/.auth/login/auth0';
   };
 }
