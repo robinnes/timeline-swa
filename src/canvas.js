@@ -317,20 +317,25 @@ function canvasClick(e) {
       tag: element.getAttribute("tag"),
       item: element.getAttribute("item")
     };
-    followHyperlink(locator, true, vw, false);
+    const background = e.ctrlKey || e.metaKey;
+    followHyperlink(locator, vw, background);
     return;
   }
 
   if (appState.highlighted.idx === -1) {
+    appState.selected.view = null;
+    appState.selected.item = null;
+
     // clicked in open space; if side panel is open then close it
     if (sidebarIsOpen()) {
       closeSidebar();
     } else {
       if (appState.selected.item) {  // there can be a selected item but sidebar not open
         appState.selected.item = null;
-        draw();
+        //draw();
       }
     }
+    draw();
     return;
   }
 
@@ -358,7 +363,10 @@ function canvasClick(e) {
 
   } else if (elem.type === 'button') {
     if (elem.subType === 'close-timeline') closeView(elem.view); 
-    else if (elem.subType === 'add-item') addNewItem(elem.view);
+    else if (elem.subType === 'add-item') {
+      const keyModifier = e.shiftKey;
+      addNewItem(elem.view, keyModifier);
+    }
     else if (elem.subType === 'About') window.open("./about/", "_blank", "noopener");
   }
 }
@@ -744,11 +752,21 @@ export function getView(tl, tagID, origVw=null) {
   return newView;
 }
 
-export function openView(tl, tagID=null, origVw=null) {
+export function openView(tl, tagID=null, origVw=null, background=false) {
   const view = getView(tl, tagID, origVw);
   if (!view) return;
 
-  focusView(view, true);
+  positionViews(true);
+  
+  if (!background) {
+    const p = positionForView(view);
+    appState.zoom = {isZooming:true, origOffset:appState.offsetMs, newOffset:p.offsetMs, origMsPerPx:appState.msPerPx, newMsPerPx:p.msPerPx};
+    appState.selected.view = view;
+    appState.selected.item = null;
+    openSelectedView(false);
+  } else {
+    appState.zoom = {isZooming:true};
+  }
 
   return view;
 }
@@ -757,11 +775,12 @@ function isTimelineId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export async function followHyperlink(locator, focus=false, origVw=null, forceDisplay=false, ) {
+export async function followHyperlink(locator, origVw, background=false) {
   /*
    * locator:      {tl, tag, item}
-   * focus/origVw: (optional) whether to focus on new view, animate from origVw
-   * forceDisplay: (optional) whether to force side panel open for target
+   * origVw:       if appropriate, which view the event originates from (for positioning)
+   * select:       whether to select the view
+   * zoom:         whether to reposition the canvas to the view
    */
 
   // identify/load timeline
@@ -781,10 +800,10 @@ export async function followHyperlink(locator, focus=false, origVw=null, forceDi
 
   if (!locator.item) {
     // identify and potentially load view
-    const vw = openView(tl, locator.tag, origVw);
+    const vw = openView(tl, locator.tag, origVw, background);
 
-    if (vw && focus) {
-      const display = sidebarIsOpen() || forceDisplay;
+    if (vw && !background) {
+      const display = sidebarIsOpen();
       openSelectedView(display);
     }
 
@@ -821,7 +840,7 @@ export async function followURLParams() {
       tag: params.get("tag"),
       item: params.get("item")
     };
-    await followHyperlink(locator);
+    await followHyperlink(locator, null, true);
     if (appState.views.length > 0) centerOnView(appState.views[appState.views.length-1]);
   }
 }
@@ -861,7 +880,7 @@ async function closeView(viewIdx) {
   }
 }
 
-function addNewItem(viewIdx) {
+function addNewItem(viewIdx, keyModifier) {
   const vw = appState.views[viewIdx];
   const tl = timelineCache.get(vw.tlKey);
   
@@ -877,7 +896,6 @@ function addNewItem(viewIdx) {
   const prec = getTickSpec().mode;
   const midT = Util.pxToTime(getCanvasMidX());
   const ts = startOfTick(midT);
-
   var item = {
     id: Util.uuid(),
     itemType: 'event',
@@ -892,6 +910,9 @@ function addNewItem(viewIdx) {
     _timeline: tl
   };
 
+  // holding shift key creates a range instead of a point
+  if (keyModifier) item.dateSpecification = 'range';
+
   initializeItem(item);
   appState.selected.item = item;
   appState.selected.view = vw;
@@ -901,25 +922,3 @@ function addNewItem(viewIdx) {
   draw(true);
   openSelectedItem(true);
 }
-
-/*
-if (!CanvasRenderingContext2D.prototype.roundRect) {
-  // Polyfill roundRect if needed
-  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
-    if (typeof r === 'number') r = {tl:r, tr:r, br:r, bl:r};
-    else r = Object.assign({tl:0,tr:0,br:0,bl:0}, r);
-    this.beginPath();
-    this.moveTo(x + r.tl, y);
-    this.lineTo(x + w - r.tr, y);
-    this.quadraticCurveTo(x + w, y, x + w, y + r.tr);
-    this.lineTo(x + w, y + h - r.br);
-    this.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
-    this.lineTo(x + r.bl, y + h);
-    this.quadraticCurveTo(x, y + h, x, y + h - r.bl);
-    this.lineTo(x, y + r.tl);
-    this.quadraticCurveTo(x, y, x + r.tl, y);
-    this.closePath();
-    return this;
-  };
-}
-*/

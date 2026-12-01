@@ -65,6 +65,7 @@ export function timelineString(tl) {
         itemType: item.itemType,
         dateSpecification: item.dateSpecification,
         prominence: item.prominence,
+        tagProminence: item.tagProminence,
         label: item.label,
         date: serializeCompoundDate(item.date),
         dateFrom: serializeCompoundDate(item.dateFrom),
@@ -173,6 +174,36 @@ export function initializeTag(tag) {
   tag._labelWidth = ctx.measureText(tag.label).width;
 }
 
+function validateTagProminence(item) {
+  if (item.tagProminence === undefined) return;
+
+  if (
+    item.tagProminence === null ||
+    typeof item.tagProminence !== 'object' ||
+    Array.isArray(item.tagProminence)
+  ) {
+    delete item.tagProminence;
+    return;
+  }
+
+  // Remove invalid or orphaned prominence overrides
+  for (const [tagId, prominence] of Object.entries(item.tagProminence)) {
+    if (
+      !item.tagIds.includes(tagId) ||
+      !Number.isInteger(prominence) ||
+      prominence < 1 ||
+      prominence > DRAW.MAX_SIGNIFICANCE
+    ) {
+      delete item.tagProminence[tagId];
+    }
+  }
+
+  // Remove property if no valid overrides remain
+  if (Object.keys(item.tagProminence).length === 0) {
+    delete item.tagProminence;
+  }
+}
+
 export function initializeTimeline(tl) {
 
   const tlKey = JSON.stringify({  // id/scope necessary to distinguish private/public copies of same tl
@@ -206,6 +237,9 @@ export function initializeTimeline(tl) {
     // Remove tag references that do not correspond to a timeline tag
     item.tagIds = item.tagIds.filter(tagId => validTagIds.has(tagId));
 
+    // Validate tag-specific prominence overrides
+    validateTagProminence(item);
+
     // If no valid tags remain, force the item into the base timeline
     if (item.tagIds.length === 0) item.include = true;
   }
@@ -227,19 +261,22 @@ export function initializeView(vw) {
 }
 
 export function filteredItemsForView(vw) {
-  // return filtered array of items according vw.tagFilters
+  // return filtered array of items according to vw.tagFilter
   const tl = timelineCache.get(vw.tlKey);
   const tagFilter = vw.tagFilter;
   const items = tl.items;
   let itemPos = [];
-  
+
   items.forEach(i => {
-    // check item's tag assignments (allow all if !tagFilter)
+    // check item's tag assignments
     if ((!tagFilter && i.include) || i.tagIds.includes(tagFilter)) {
       itemPos.push({
-        item:   i,
-        yPos: vw.yPos,      // for convenience
-        yOffset: null       // the item label's distance from the view's y value (vw.yPos)
+        item: i,
+        _prominence: (tagFilter
+          ? i.tagProminence?.[tagFilter] ?? i.prominence
+          : i.prominence),
+        yPos: vw.yPos,
+        yOffset: null
       })
     }
   });

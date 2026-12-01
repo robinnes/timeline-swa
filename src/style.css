@@ -773,6 +773,32 @@ h2.label {
   font-size: 12px;
 }
 
+/* Tag-specific prominence override */
+.prominence-override {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  margin-bottom: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#prominence-override-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-label-row .prominence-override .tagmgr__iconbtn {
+  margin-bottom: 0;
+  flex-shrink: 0;
+  font-size: 14px;
+  padding: 1px 4px;
+}
+
 /* Type + Date in one row */
 .type-date-row {
   display: flex;

@@ -1,6 +1,7 @@
+
 import * as Util from './util.js';
 import {appState, timelineCache, draw, centerOnView} from './canvas.js';
-import {loadTimeline, timelineString, initializeTimeline, initializeView} from './timeline.js';
+import {loadTimeline, initializeTimeline, initializeView} from './timeline.js';
 import {positionViews} from './render.js';
 
 /******************************* Authentication *******************************/
@@ -9,8 +10,6 @@ export async function getAuthState() {
   // do not assign the retrieved userId to appState here; we need to retain it
   // as the *intended* logged user in case the session expires
 
-  //Util.showGlobalBusyCursor();
-  
   try {
     let userId = null;
 
@@ -28,137 +27,190 @@ export async function getAuthState() {
         userId = data?.clientPrincipal?.userId ?? null;
       }
     }
-
     return userId;
 
   } finally {
-    //Util.hideGlobalBusyCursor();
   }
 }
 
 /******************************* Session management *******************************/
 
-export function saveSessionState(complete = false) {
-  
-  const userId = appState.authentication.userId;
-  let state;
+export async function saveSessionState(complete = false) {
+  const timelines = Array.from(timelineCache.values());
+  const state = {
+    userId: appState.authentication.userId,
+    complete,
+    openTimelines: timelines.map(tl => ({
+      file: tl._file,
+      tlKey: tl._key,
+      location: complete && (tl._dirty || !tl._file) ? 'session' : 'storage'
+    })).filter(ot => ot.location === 'session' || ot.file),
+    openViews: appState.views.map(v => ({
+      tlKey: v.tlKey, scope: v.scope, tagFilter: v.tagFilter
+    }))
+  };
 
-  if (!complete) {  
-    // persist only basic session info (which timelines are loaded and views displayed)
-    state = {
-      userId: userId,
-      openTimelines: Array.from(timelineCache.values(), tl => tl._file),
-      openViews: appState.views
-        .map(v => {
-          return {
-            tlKey: v.tlKey,
-            file: v.file,
-            scope: v.scope,
-            tagFilter: v.tagFilter
-          }
-        })
-    };
-  } else {
-    // persist timeline data and canvas state, too
-    state = {
-      userId: userId,
-      cachedTimelines: Array.from(timelineCache.values(), tl => {
-        return {
-          file: tl._file,
-          scope: tl._scope,
-          mode: tl._mode,
-          dirty: tl._dirty,
-          timeline: timelineString(tl)
-        }
-      }),
-      openViews: appState.views.map(v => {
-        return {
-          tlKey: v.tlKey, 
-          scope: v.scope,
-          tagFilter: v.tagFilter
-        }
-      }),
-      msPerPx: appState.msPerPx,
-      offsetMs: appState.offsetMs
-    }
+  if (complete) {
+    state.msPerPx = appState.msPerPx;
+    state.offsetMs = appState.offsetMs;
   }
-  sessionStorage.setItem("timelineSession", JSON.stringify(state));
+
+  try {
+    // Store objects directly, including any structured-cloneable image data.
+    if (complete) {
+      await clearSessionItems();
+      for (const tl of timelines) {
+        if (tl._dirty || !tl._file) {
+          await setSessionItem(tl._key, tl);
+        }
+      }
+    }
+    // Publish the profile only after every IndexedDB write has committed.
+    sessionStorage.setItem('timelineSession', JSON.stringify(state));
+  } catch (error) {
+    if (complete) await clearSessionItems().catch(console.error);
+    throw error;
+  }
+
 }
 
 export async function restoreSessionState() {
+  const state = readSessionProfile();
 
-  const raw = sessionStorage.getItem("timelineSession");
-  if (!raw) return;
-  const state = JSON.parse(raw);
+  // Remove abandoned recovery records when there is no complete profile.
+  if (!state?.complete) await clearSessionItems();
+  if (!state) return;
 
-  // ignore if different user; don't persist saved session
-  if (state.userId != null && appState.authentication.userId != null && appState.authentication.userId != state.userId) {
-    clearSessionState();
+  const userId = appState.authentication.userId;
+  if (state.userId != null && userId != null && state.userId !== userId) {
+    await clearSessionState();
     return;
-  };
+  }
 
-  // if saved session (not 'complete') has a userId and nobody logged in now, the user's
-  // session timed out and they refreshed the browser
-  if (state.userId != null && !appState.authentication.userId && !state.cachedTimelines) {
-    if (state.sentToLogin) {  // user has already been sent to login but they're back here
-      clearSessionState();
+  // Authenticate before restoring private data, including dirty timelines.
+  if (state.userId != null && !userId) {
+    if (state.sentToLogin) {
+      // Retain complete recovery data if login did not succeed.
+      if (!state.complete) await clearSessionState();
       return;
-    } else {  // send user to login; give them a chance to log in and reload open views
-      state.sentToLogin = 'yes';
-      sessionStorage.setItem("timelineSession", JSON.stringify(state));
-      window.location.href = '/.auth/login/auth0';
+    }
+    state.sentToLogin = 'yes';
+    sessionStorage.setItem('timelineSession', JSON.stringify(state));
+    window.location.href = '/.auth/login/auth0';
+    return;
+  }
+
+  // Read all dirty records before changing the in-memory cache.
+  const recovered = new Map();
+  for (const ot of state.openTimelines ?? []) {
+    if (ot.location === 'session') {
+      const timeline = await getSessionItem(ot.tlKey);
+      if (!timeline) throw new Error(`Missing session timeline: ${ot.tlKey}`);
+      recovered.set(ot.tlKey, timeline);
     }
   }
 
-  // reload openTimelines from database
-  if (state.openTimelines) {
-    for (const file of state.openTimelines) {
-      if (file) await loadTimeline(file);
-    }
-  }
-    
-  // restore cachedTimelines from session
-  if (state.cachedTimelines) {
-    for (const tl of state.cachedTimelines) {
-      const timeline = JSON.parse(tl.timeline);
-      timeline._file = tl.file;
-      timeline._scope = tl.scope;
-      timeline._mode = tl.mode;
-      timeline._dirty = tl.dirty;
+  for (const ot of state.openTimelines ?? []) {
+    if (ot.location === 'storage') {
+      await loadTimeline(ot.file);
+    } else {
+      const timeline = recovered.get(ot.tlKey);
       initializeTimeline(timeline);
       timelineCache.set(timeline._key, timeline);
     }
   }
-  
-  // restore views (including tag-filtered timelines)
-  state.openViews.forEach(v => {
+
+  for (const v of state.openViews) {
+    if (!timelineCache.has(v.tlKey)) continue;
     const view = {
-      tlKey: v.tlKey,
-      file: v.file,
-      scope: v.scope,
-      tagFilter: v.tagFilter
+      tlKey: v.tlKey, file: v.file, scope: v.scope, tagFilter: v.tagFilter
     };
     initializeView(view);
-    if (timelineCache.has(view.tlKey))  // somehow we get orphaned views (?)
-      appState.views.push(view);
-  });
+    appState.views.push(view);
+  }
 
-  // restore canvas state
-  if (state.msPerPx && state.offsetMs) {
+  if (state.msPerPx != null && state.offsetMs != null) {
     appState.msPerPx = state.msPerPx;
     appState.offsetMs = state.offsetMs;
     positionViews(false);
     draw(true);
-    
   } else {
     positionViews(false);
-    if (appState.views.length > 0) centerOnView(appState.views[appState.views.length-1]);
+    if (appState.views.length > 0) centerOnView(appState.views[appState.views.length - 1]);
   }
 
-  // leave sessionStorage with light session profile
-  saveSessionState();
+  // Replace the recovery profile and delete its records only after restoration.
+  await saveSessionState();
+  if (state.complete) await clearSessionItems();
 }
 
-export function clearSessionState() {
+export async function clearSessionState() {
+  await clearSessionItems();
   sessionStorage.removeItem('timelineSession');
+}
+
+function readSessionProfile() {
+  const raw = sessionStorage.getItem('timelineSession');
+  return raw ? JSON.parse(raw) : null;
+}
+
+/******************************* IndexedDB session storage *******************************/
+
+const SESSION_DB = 'OpenTLSession';
+const SESSION_STORE = 'dirtyTimelines';
+let sessionDBPromise;
+
+function openSessionDB() {
+  if (!sessionDBPromise) {
+    sessionDBPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(SESSION_DB, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(SESSION_STORE)) {
+          db.createObjectStore(SESSION_STORE);
+        }
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          sessionDBPromise = undefined;
+        };
+        resolve(db);
+      };
+      request.onerror = () => reject(request.error);
+    }).catch(error => {
+      sessionDBPromise = undefined;
+      throw error;
+    });
+  }
+  return sessionDBPromise;
+}
+
+async function sessionTransaction(mode, operation) {
+  const db = await openSessionDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SESSION_STORE, mode);
+    let request;
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error || new Error('Session transaction aborted'));
+    try {
+      request = operation(tx.objectStore(SESSION_STORE));
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+function setSessionItem(key, item) {
+  return sessionTransaction('readwrite', store => store.put(item, key));
+}
+
+function getSessionItem(key) {
+  return sessionTransaction('readonly', store => store.get(key));
+}
+
+function clearSessionItems() {
+  return sessionTransaction('readwrite', store => store.clear());
 }

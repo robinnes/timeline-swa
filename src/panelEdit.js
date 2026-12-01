@@ -40,6 +40,9 @@ const colorButtons = Array.from(document.querySelectorAll('.color-btn'));
 const itemTypeButtons = Array.from(document.querySelectorAll('input[name="item-type"]'));
 const dateSpecificationButtons = Array.from(document.querySelectorAll('input[name="date-spec"]'));
 const prominenceSlider = document.getElementById('item-prominence');
+const prominenceOverride = document.getElementById('prominence-override');
+const prominenceOverrideLabel = document.getElementById('prominence-override-label');
+const prominenceResetBtn = document.getElementById('prominence-reset');
 
 const selectItemThumbnailBtn = document.getElementById('select-item-thumbnail-btn');
 const closeItemThumbnailBtn = document.getElementById('close-item-thumbnail-btn');
@@ -135,19 +138,6 @@ function setSidebarItemAll(item) {
 
   // update sidebar (all panels) to selected item
   const $ = (id) => document.getElementById(id);
-  
-  /*
-  // view item panel
-  //$("item-label").textContent = e.label ?? '';
-  $("item-label").innerHTML = item.label;
-
-  $("item-date").innerHTML = Calendar.formatItemDates(item);;
-
-  // if details looks like HTML, show as HTML; otherwise plain-text
-  const isHtml = /<[a-z][\s\S]*>/i.test(item.details);  // necessary?
-  if (isHtml) $("item-details").innerHTML = item.details;
-  else $("item-details").textContent = item.details ?? '';
-  */
 
   // edit item panel
   editItemLabel.value = item.label ?? '';
@@ -164,9 +154,7 @@ function setSidebarItemAll(item) {
 
   //updateImageThumbnail(item, "item");
   updateThumbnailEdit(item, "item");
-  /*
-  updateThumbnailView(item, "item");
-  */
+
   renderTagPickerUI(appState.selected.timeline, item);
 
   updateSaveButton();  // disable if timeline is not 'dirty'
@@ -387,7 +375,7 @@ async function checkSession() {
   
   const ok = await showModalDialog({message: 'Session timeout.  Click OK to sign in.'});
   if (ok) {
-    saveSessionState(true);
+    await saveSessionState(true);
     window.location.href = '/.auth/login/auth0';
   };
 }
@@ -517,7 +505,7 @@ for (const r of itemTypeButtons) {
     initializeItem(item);
     if (tl?._mode === 'edit') markDirty(tl);
 
-    setSidebarItemReadOnly(item);
+    setSidebarItemAll(item);
     draw(true);
   });
 }
@@ -534,7 +522,7 @@ for (const r of dateSpecificationButtons) {
     initializeItem(item);
     if (tl?._mode === 'edit') markDirty(tl);
 
-    setSidebarItemReadOnly(item);
+    setSidebarItemAll(item);
     draw(true);
   });
 }
@@ -542,14 +530,24 @@ for (const r of dateSpecificationButtons) {
 prominenceSlider?.addEventListener('input', (e) => {
   const item = appState.selected.item;
   const tl = appState.selected.timeline;
+  const tagId = appState.selected.view?.tagFilter;
   if (!item) return;
 
-  item.prominence = parseInt(e.target.value, 10);
+  const prominence = parseInt(e.target.value, 10);
 
-  initializeItem(item);
+  if (tagId) {
+    // Assign tag-specific prominence
+    item.tagProminence ??= {};
+    item.tagProminence[tagId] = prominence;
+  } else {
+    // Assign default prominence
+    item.prominence = prominence;
+  }
+
   if (tl?._mode === 'edit') markDirty(tl);
 
   updateProminenceSlider();
+
   draw(true);
 });
 
@@ -573,9 +571,53 @@ function updateDateSpecificationButtons() {
 
 function updateProminenceSlider() {
   const item = appState.selected.item;
+  const tl = appState.selected.timeline;
+  const tagId = appState.selected.view?.tagFilter;
   if (!item || !prominenceSlider) return;
-  prominenceSlider.value = String(item.prominence ?? 3);
+
+  const override = tagId
+    ? item.tagProminence?.[tagId]
+    : undefined;
+
+  const hasOverride = override !== undefined;
+
+  // Display effective prominence
+  prominenceSlider.value = String(
+    override ?? item.prominence ?? 3
+  );
+
+  // Display override indicator only when applicable
+  prominenceOverride.hidden = !hasOverride;
+
+  if (hasOverride) {
+    const tag = tl.tags.find(t => t.id === tagId);
+    prominenceOverrideLabel.textContent =
+      `Override for ${tag?.label ?? 'tag'}`;
+  }
 }
+
+prominenceResetBtn?.addEventListener('click', (e) => {
+  e.preventDefault();
+
+  const item = appState.selected.item;
+  const tl = appState.selected.timeline;
+  const tagId = appState.selected.view?.tagFilter;
+
+  if (!item || !tagId || !item.tagProminence) return;
+
+  // Remove override for the active tag
+  delete item.tagProminence[tagId];
+
+  // Remove property if no overrides remain
+  if (Object.keys(item.tagProminence).length === 0) {
+    delete item.tagProminence;
+  }
+
+  if (tl?._mode === 'edit') markDirty(tl);
+
+  updateProminenceSlider();
+  draw(true);
+});
 
 function updateDateSpecificationState() {
   const item = appState.selected.item;

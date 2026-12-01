@@ -101,6 +101,7 @@ async function timelineExportString(tl) {
       itemType: item.itemType,
       dateSpecification: item.dateSpecification,
       prominence: item.prominence,
+      tagProminence: item.tagProminence,
       label: item.label,
       date: serializeCompoundDate(item.date),
       dateFrom: serializeCompoundDate(item.dateFrom),
@@ -702,6 +703,9 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
       prominence:
         source.prominence ?? 3,
 
+      tagProminence:
+        resolveImportedTagProminence(source, importedTagIdMap),
+
       label:
         source.label,
 
@@ -817,6 +821,33 @@ function resolveImportedItemTags(item, tagIdByLabel, importedTagIdMap) {
   }
 
   return result;
+}
+
+function resolveImportedTagProminence(item, importedTagIdMap) {
+  const source = item.tagProminence;
+
+  if (
+    !source ||
+    typeof source !== "object" ||
+    Array.isArray(source)
+  ) {
+    return undefined;
+  }
+
+  const result = Object.create(null);
+
+  for (const [sourceId, prominence] of Object.entries(source)) {
+    const id = importedTagIdMap.get(sourceId);
+
+    // Ignore overrides referencing unknown tags
+    if (!id) continue;
+
+    result[id] = prominence;
+  }
+
+  return Object.keys(result).length > 0
+    ? result
+    : undefined;
 }
 
 function uniqueImportedId(requestedId, usedIds) {
