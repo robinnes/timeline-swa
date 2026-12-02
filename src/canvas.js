@@ -143,7 +143,7 @@ export function draw(reposition){
     const elapsed2 = performance.now() - start2;
 
     if (reposition) {
-      console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms    drawItems(): ${elapsed2.toFixed(3)} ms`);
+      //console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms    drawItems(): ${elapsed2.toFixed(3)} ms`);
     }
 
     drawAboutFooter();

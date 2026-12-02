@@ -545,7 +545,9 @@ function drawLabelAbove(ip, highlight) {
   const spec = zoomSpec(ip);
   const lineTop = y - (spec.size/2);
   const brightness = highlight ? 0.8 : 0.4;
-
+/*if (i.id === 'c27a42d7-43d1-463a-9769-5add04ca46dd') {
+  console.log({origYOffset:ip.origYOffset, newYOffset:ip.newYOffset, yOffset:ip.yOffset})
+}*/
   // stem: from top of the item line/dot to bottom of label box
   ctx.save();
   ctx.strokeStyle = `rgba(255,255,255,${brightness})`;
@@ -808,6 +810,9 @@ function positionLabelsForVw(vw){
     newItemPosArray.filter(ip => ip._prominence === prom).forEach(ip => {
       const i = ip.item;
       const spec = zoomSpec(ip);
+/*if (i.id==='c27a42d7-43d1-463a-9769-5add04ca46dd') {
+  console.log({size:spec.size, fade:spec.fade, displayLabel:spec.displayLabel});
+}*/
 
       if (spec.fade===0 && !(i===appState.selected.item)) return; // too small to display (except selected item)
       if (!spec.displayLabel) { ip.yOffset = 0; return; }   // don't position if...
@@ -864,8 +869,11 @@ function positionLabelsForVw(vw){
   // reconcile newItemPosArray with existing vw.itemPos
   for (const newIP of newItemPosArray) {
     if (newIP._right < vp.left || newIP._left > vp.right) continue;  // no need to animate off the screen
-    if (newIP.yOffset === -1) continue;
+    if (newIP.yOffset === -1 || newIP.yOffset === null) continue;
     const origIP = vw.itemPos.find((ip) => ip.item === newIP.item);
+/*if (newIP.item.id==='c27a42d7-43d1-463a-9769-5add04ca46dd') {
+  console.log({yOffset:newIP.yOffset});
+}*/
     if (origIP) {
       if (newIP.yOffset != origIP.yOffset) {  // need to reposition
         if ("newYOffset" in origIP) {  // is currently being repositioned already
@@ -875,7 +883,7 @@ function positionLabelsForVw(vw){
         }
         newIP.newYOffset = newIP.yOffset;
         newIP.yOffset = origIP.yOffset;
-        appState.zoom.isZooming = true;
+        if (!appState.zoom.isZooming) appState.zoom.isZooming = true;
       }
     }
   };
