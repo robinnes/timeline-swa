@@ -239,7 +239,7 @@ async function viewExportString(vw, tl) {
 
       // A view export becomes an independent timeline.
       // Do not preserve the source timeline's tag relationships.
-      tags: [],
+      tagIds: [],
       include: true
     }))
   );
@@ -385,41 +385,26 @@ function selectTimelineImportFile() {
   });
 }
 
-function validateImportedTags(data) {
-
-  const tags = data.tags ?? [];
-
-  // IDs, when supplied, must always be unique.
-  const ids = new Set();
-
-  for (const tag of tags) {
-    if (!tag.id) continue;
-
-    if (ids.has(tag.id)) {
-      throw new Error(`Duplicate tag ID: "${tag.id}".`);
+function validateImportedEntities(entities, entityType, ids) {
+  for (const entity of entities) {
+    if (!entity || typeof entity !== "object" || Array.isArray(entity)) {
+      throw new Error(`Invalid ${entityType} definition.`);
     }
 
-    ids.add(tag.id);
-  }
-
-  // Labels only have to be unique if the import actually uses
-  // labels to identify tags.
-  const usesTagLabels =
-    tags.some(tag => tag.parent) ||
-    (data.items ?? []).some(item => Array.isArray(item.tags));
-
-  if (usesTagLabels) {
-    const labels = new Set();
-
-    for (const tag of tags) {
-      if (labels.has(tag.label)) {
-        throw new Error(
-          `Duplicate tag label "${tag.label}" is ambiguous because this file uses tag labels for relationships.`
-        );
-      }
-
-      labels.add(tag.label);
+    // IDs are also used in image filenames. UUIDs are not required.
+    if (typeof entity.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(entity.id) || entity.id === "timeline") {
+      throw new Error(`Every imported ${entityType} must have a filename-safe ID other than "timeline".`);
     }
+
+    if (ids.has(entity.id)) {
+      throw new Error(`Duplicate entity ID "${entity.id}".`);
+    }
+
+    if (typeof entity.label !== "string" || !entity.label.trim()) {
+      throw new Error(`Every imported ${entityType} must have a label.`);
+    }
+
+    ids.add(entity.id);
   }
 }
 
@@ -457,16 +442,22 @@ function validateTimelineImport(data) {
     throw new Error('"tags" must be an array.');
   }
 
-  validateImportedTags(data);
+  const ids = new Set();
+  validateImportedEntities(data.tags ?? [], "tag", ids);
+  validateImportedEntities(data.items, "item", ids);
 
-  for (const item of data.items) {
-
-    if (!item || typeof item !== "object") {
-      throw new Error("Invalid item definition.");
+  // Reject obsolete label-based relationships rather than silently losing them.
+  for (const tag of data.tags ?? []) {
+    if (tag.parent != null) {
+      throw new Error(`Tag "${tag.label}" must use parentId instead of parent.`);
     }
-
-    if (!item.label) {
-      throw new Error("Every imported item must have a label.");
+  }
+  for (const item of data.items) {
+    if (item.tags != null) {
+      throw new Error(`Item "${item.label}" must use tagIds instead of tags.`);
+    }
+    if (item.tagIds != null && !Array.isArray(item.tagIds)) {
+      throw new Error(`Item "${item.label}" must have an array of tagIds.`);
     }
   }
 }
@@ -480,27 +471,13 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
    * Preserve existing IDs where possible, but never permit an imported
    * entity to collide with something already in the destination.
    */
-  const usedTagIds = new Set(
-    tl.tags
-      .map(tag => tag.id)
-      .filter(Boolean)
-  );
+  const usedIds = new Set([
+    "timeline", // reserved for the timeline thumbnail
+    ...tl.tags.map(tag => tag.id),
+    ...tl.items.map(item => item.id)
+  ]);
 
-  const usedItemIds = new Set(
-    tl.items
-      .map(item => item.id)
-      .filter(Boolean)
-  );
-
-  /*
-   * These maps translate portable relationships into OpenTL's internal
-   * ID-based representation.
-   *
-   * label -> new/internal ID handles the portable V1 format.
-   * old ID -> new/internal ID also allows files produced by the current
-   * exporter, which still contains parentId/tagIds relationships.
-   */
-  const tagIdByLabel = new Map();
+  // Translate source tag IDs to destination IDs after collision handling.
   const importedTagIdMap = new Map();
 
   let importTag = null;
@@ -508,7 +485,7 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
   if (!isEmpty) {
 
     importTag = {
-      id: uniqueImportedId(null, usedTagIds),
+      id: uniqueImportedId(null, usedIds),
       label: importedTagLabel(),
       parentId: null,
       order: nextRootTagOrder(tl),
@@ -516,7 +493,7 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
       details: null
     };
 
-    usedTagIds.add(importTag.id);
+    usedIds.add(importTag.id);
     tl.tags.push(importTag);
   }
 
@@ -534,10 +511,10 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
 
     const id = uniqueImportedId(
       source.id,
-      usedTagIds
+      usedIds
     );
 
-    usedTagIds.add(id);
+    usedIds.add(id);
 
     const tag = {
       id,
@@ -547,16 +524,7 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
       details: source.details ?? null
     };
 
-    if (!tagIdByLabel.has(tag.label)) {
-      tagIdByLabel.set(tag.label, id);
-    } else {
-      // A null value means this label is ambiguous.
-      tagIdByLabel.set(tag.label, null);
-    }
-
-    if (source.id) {
-      importedTagIdMap.set(source.id, id);
-    }
+    importedTagIdMap.set(source.id, id);
 
     tag.image = await deserializeImportedImage(
       source.image,
@@ -570,67 +538,15 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
   }
 
 
-  /*
-   * Second pass: resolve parent relationships.
-   *
-   * Preferred portable representation:
-   *
-   *   parent: "Politics"
-   *
-   * Current OpenTL exports still use:
-   *
-   *   parentId: "..."
-   *
-   * Supporting both here makes the importer forward-compatible with
-   * the portable format we've defined and backward-compatible with
-   * files currently exported by OpenTL.
-   */
+  // Second pass: resolve parent IDs after all tags have been assigned IDs.
   for (const { source, tag } of newTags) {
-
-    if (source.parent) {
-
-      const parentId = tagIdByLabel.get(source.parent);
-
+    if (source.parentId) {
+      const parentId = importedTagIdMap.get(source.parentId);
       if (!parentId) {
-        throw new Error(
-          `Tag "${tag.label}" refers to unknown parent "${source.parent}".`
-        );
+        throw new Error(`Tag "${tag.label}" refers to an unknown parent ID.`);
       }
-
       tag.parentId = parentId;
-
-    } else if (source.parentId) {
-
-        const parentId = importedTagIdMap.get(source.parentId);
-
-        if (!parentId) {
-          throw new Error(
-            `Tag "${tag.label}" refers to unknown parent ID "${source.parentId}".`
-          );
-        }
-
-        tag.parentId = parentId;
-
-    } else if (source.parent) {
-
-      if (!tagIdByLabel.has(source.parent)) {
-        throw new Error(
-          `Tag "${tag.label}" refers to unknown parent "${source.parent}".`
-        );
-      }
-
-      const parentId = tagIdByLabel.get(source.parent);
-
-      if (!parentId) {
-        throw new Error(
-          `Tag "${tag.label}" refers to ambiguous parent label "${source.parent}".`
-        );
-      }
-
-      tag.parentId = parentId;
-
     } else {
-
       tag.parentId = importTag?.id ?? null;
     }
   }
@@ -671,14 +587,13 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
 
     const id = uniqueImportedId(
       source.id,
-      usedItemIds
+      usedIds
     );
 
-    usedItemIds.add(id);
+    usedIds.add(id);
 
     const tagIds = resolveImportedItemTags(
       source,
-      tagIdByLabel,
       importedTagIdMap
     );
 
@@ -760,67 +675,14 @@ async function mergeImportedTimeline(tl, data, isEmpty) {
   }
 }
 
-function resolveImportedItemTags(item, tagIdByLabel, importedTagIdMap) {
-  const result = [];
+function resolveImportedItemTags(item, importedTagIdMap) {
+  if (!Array.isArray(item.tagIds)) return [];
 
-  /*
-   * ID-based relationships are authoritative when present.
-   *
-   * This permits duplicate tag labels because each tag is identified
-   * unambiguously by its source ID.
-   */
-  if (Array.isArray(item.tagIds)) {
-
-    for (const sourceId of item.tagIds) {
-
-      const id = importedTagIdMap.get(sourceId);
-
-      if (!id) {
-        throw new Error(
-          `Item "${item.label}" refers to unknown tag ID "${sourceId}".`
-        );
-      }
-
-      if (!result.includes(id)) {
-        result.push(id);
-      }
-    }
-
-    return result;
-  }
-
-  /*
-   * Portable/AI-generated representation:
-   *
-   *   "tags": ["Politics", "Paris"]
-   *
-   * Labels can be used only when they identify exactly one imported tag.
-   */
-  if (Array.isArray(item.tags)) {
-
-    for (const label of item.tags) {
-
-      if (!tagIdByLabel.has(label)) {
-        throw new Error(
-          `Item "${item.label}" refers to unknown tag "${label}".`
-        );
-      }
-
-      const id = tagIdByLabel.get(label);
-
-      if (!id) {
-        throw new Error(
-          `Item "${item.label}" refers to ambiguous tag label "${label}".`
-        );
-      }
-
-      if (!result.includes(id)) {
-        result.push(id);
-      }
-    }
-  }
-
-  return result;
+  return [...new Set(
+    item.tagIds
+      .map(id => importedTagIdMap.get(id))
+      .filter(Boolean)
+  )];
 }
 
 function resolveImportedTagProminence(item, importedTagIdMap) {
