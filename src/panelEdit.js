@@ -333,7 +333,8 @@ async function cancelTimelineEdit() {
   } else if (tl._dirty) {
     const ok = await showModalDialog({message:'Abandon changes to timeline and revert to saved version?'});
     if (!ok) return;
-
+    /*const retVal = await showModalDialog({message:"Abandon changes to timeline and revert to saved version?", buttons:["OK", "Cancel"]});
+      if (retVal !== "OK") return;*/
     // reload timeline from storage
     loadTimeline(tl._file).then((newTL) => {
       // update UI to new timeline object

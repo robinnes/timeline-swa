@@ -4,6 +4,8 @@ import {loadItemImageFromStorage} from './database.js';
 import {serializeCompoundDate, initializeTimeline, initializeView} from './timeline.js';
 import {appState, timelineCache, draw} from './canvas.js';
 import {positionViews} from './render.js';
+import {showModalDialog} from './confirmDialog.js';
+import {clearCachedImagesForTimeline} from './image.js';
 
 
 /******************************* Export timeline *******************************/
@@ -15,35 +17,43 @@ export async function exportTimeline(tl) {
   Util.showGlobalBusyCursor();
 
   try {
+
     const text = await timelineExportString(tl);
 
-    const blob = new Blob(
-      [text],
-      { type: 'application/json;charset=utf-8' }
-    );
-
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportTimelineFilename(tl);
-
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-
-    setTimeout(() => URL.revokeObjectURL(url), 0);  // don't revoke object URL synchronously; this is safer
+    downloadExport(text, exportTimelineFilename(tl));
 
   } catch (err) {
-    console.error('Export failed:', err);
+    console.error("Export failed:", err);
 
   } finally {
     Util.hideGlobalBusyCursor();
   }
 }
 
+function downloadExport(text, filename) {
+
+  const blob = new Blob(
+    [text],
+    { type: "application/json;charset=utf-8" }
+  );
+
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function blobToDataUrl(blob) {
+
   return new Promise((resolve, reject) => {
+
     const reader = new FileReader();
 
     reader.onload = () => resolve(reader.result);
@@ -60,11 +70,12 @@ async function serializeImageForExport(subject, tl) {
   let fullSizeData;
 
   if (subject.image._pendingData) {
-    // Newly selected/replaced image that hasn't been saved yet
+
+    // Newly selected/replaced image that hasn't been saved yet.
     fullSizeData = subject.image._pendingData;
 
   } else if (subject.image.file) {
-    // Existing saved image
+
     const imageFile = `${tl._file}/${subject.image.file}`;
 
     const blob = await loadItemImageFromStorage(
@@ -82,6 +93,30 @@ async function serializeImageForExport(subject, tl) {
     : undefined;
 }
 
+async function serializeItemForExport(item, tl) {
+
+  return {
+    id: item.id,
+    itemType: item.itemType,
+    dateSpecification: item.dateSpecification,
+    prominence: item.prominence,
+    tagProminence: item.tagProminence,
+    label: item.label,
+    date: serializeCompoundDate(item.date),
+    dateFrom: serializeCompoundDate(item.dateFrom),
+    dateTo: serializeCompoundDate(item.dateTo),
+    fadeLeft: serializeCompoundDate(item.fadeLeft),
+    fadeRight: serializeCompoundDate(item.fadeRight),
+    color: item.color,
+    colorLeft: item.colorLeft,
+    colorRight: item.colorRight,
+    details: item.details,
+    image: await serializeImageForExport(item, tl),
+    tagIds: item.tagIds,
+    include: item.include
+  };
+}
+
 async function timelineExportString(tl) {
 
   const tags = await Promise.all(
@@ -96,29 +131,10 @@ async function timelineExportString(tl) {
   );
 
   const items = await Promise.all(
-    tl.items.map(async item => ({
-      id: item.id,
-      itemType: item.itemType,
-      dateSpecification: item.dateSpecification,
-      prominence: item.prominence,
-      tagProminence: item.tagProminence,
-      label: item.label,
-      date: serializeCompoundDate(item.date),
-      dateFrom: serializeCompoundDate(item.dateFrom),
-      dateTo: serializeCompoundDate(item.dateTo),
-      fadeLeft: serializeCompoundDate(item.fadeLeft),
-      fadeRight: serializeCompoundDate(item.fadeRight),
-      color: item.color,
-      colorLeft: item.colorLeft,
-      colorRight: item.colorRight,
-      details: item.details,
-      image: await serializeImageForExport(item, tl),
-      tagIds: item.tagIds,
-      include: item.include
-    }))
+    tl.items.map(item => serializeItemForExport(item, tl))
   );
 
-  const txt = {
+  const data = {
     openTL: {
       format: "timeline",
       version: 1
@@ -131,11 +147,25 @@ async function timelineExportString(tl) {
     items
   };
 
+  return stringifyExport(data);
+}
+
+function stringifyExport(data) {
+
   return JSON.stringify(
-    txt,
+    data,
     (key, value) => value === null ? undefined : value,
     2
   );
+}
+
+function sanitizeExportFilename(name) {
+
+  name = name
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+    .trim();
+
+  return `${name || "timeline"}.json`;
 }
 
 function exportTimelineFilename(tl) {
@@ -143,24 +173,20 @@ function exportTimelineFilename(tl) {
   let name = tl._file;
 
   if (name) {
-    // Public files may contain a username/path
-    name = name.split('/').pop();
 
-    // Remove the storage extensions
+    // Public files may contain a username/path.
+    name = name.split("/").pop();
+
     name = name
-      .replace(/\.json\.gz$/i, '')
-      .replace(/\.json$/i, '')
-      .replace(/\.gz$/i, '');
+      .replace(/\.json\.gz$/i, "")
+      .replace(/\.json$/i, "")
+      .replace(/\.gz$/i, "");
+
   } else {
-    name = tl.title || 'timeline';
+    name = tl.title || "timeline";
   }
 
-  // Remove characters that are troublesome in filenames
-  name = name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').trim();
-
-  if (!name) name = 'timeline';
-
-  return `${name}.json`;
+  return sanitizeExportFilename(name);
 }
 
 
@@ -176,27 +202,13 @@ export async function exportView(vw) {
   Util.showGlobalBusyCursor();
 
   try {
+
     const text = await viewExportString(vw, tl);
 
-    const blob = new Blob(
-      [text],
-      { type: 'application/json;charset=utf-8' }
-    );
-
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportViewFilename(vw, tl);
-
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    downloadExport(text, exportViewFilename(vw, tl));
 
   } catch (err) {
-    console.error('View export failed:', err);
+    console.error("View export failed:", err);
 
   } finally {
     Util.hideGlobalBusyCursor();
@@ -210,65 +222,49 @@ async function viewExportString(vw, tl) {
     : null;
 
   const sourceItems = tl.items.filter(item => {
+
     if (vw.tagFilter) {
       return item.tagIds.includes(vw.tagFilter);
     }
+
     return item.include;
   });
 
   const items = await Promise.all(
-    sourceItems.map(async item => ({
-      id: item.id,
-      itemType: item.itemType,
-      dateSpecification: item.dateSpecification,
-      prominence: item.prominence,
-      label: item.label,
+    sourceItems.map(async item => {
 
-      date: serializeCompoundDate(item.date),
-      dateFrom: serializeCompoundDate(item.dateFrom),
-      dateTo: serializeCompoundDate(item.dateTo),
-      fadeLeft: serializeCompoundDate(item.fadeLeft),
-      fadeRight: serializeCompoundDate(item.fadeRight),
+      const exported = await serializeItemForExport(item, tl);
 
-      color: item.color,
-      colorLeft: item.colorLeft,
-      colorRight: item.colorRight,
+      // Export the effective prominence within this view.
+      exported.prominence = tag
+        ? (item.tagProminence?.[tag.id] ?? item.prominence)
+        : item.prominence;
 
-      details: item.details,
-      image: await serializeImageForExport(item, tl),
+      // A view does not carry relationships to other source tags.
+      delete exported.tagProminence;
+      delete exported.tagIds;
+      delete exported.include;
 
-      // A view export becomes an independent timeline.
-      // Do not preserve the source timeline's tag relationships.
-      tagIds: [],
-      include: true
-    }))
+      return exported;
+    })
   );
 
   const subject = tag ?? tl;
 
-  const txt = {
+  const data = {
     openTL: {
-      format: "timeline",
+      format: "view",
       version: 1
     },
 
-    // No timeline ID. Importing this as a new timeline should
-    // cause OpenTL to assign its own identity.
     title: subject.label ?? tl.title,
     details: subject.details ?? tl.details,
     image: await serializeImageForExport(subject, tl),
 
-    // Views deliberately do not carry tag definitions.
-    tags: [],
-
     items
   };
 
-  return JSON.stringify(
-    txt,
-    (key, value) => value === null ? undefined : value,
-    2
-  );
+  return stringifyExport(data);
 }
 
 function exportViewFilename(vw, tl) {
@@ -277,15 +273,9 @@ function exportViewFilename(vw, tl) {
     ? tl.tags.find(t => t.id === vw.tagFilter)
     : null;
 
-  let name = tag?.label ?? tl.title ?? 'timeline';
+  const name = tag?.label ?? tl.title ?? "timeline";
 
-  name = name
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
-    .trim();
-
-  if (!name) name = 'timeline';
-
-  return `${name}.json`;
+  return sanitizeExportFilename(name);
 }
 
 
@@ -296,59 +286,68 @@ export async function importTimeline(tl) {
   if (!tl) return false;
 
   try {
+
     const file = await selectTimelineImportFile();
-    if (!file) return false;  // user cancelled
+
+    if (!file) return false;
 
     Util.showGlobalBusyCursor();
 
     const text = await file.text();
 
     let data;
+
     try {
       data = JSON.parse(text);
     } catch {
       throw new Error("The selected file is not valid JSON.");
     }
 
-    validateTimelineImport(data);
+    const format = validateTimelineImport(data);
 
-    /*
-     * Treat a completely empty timeline as the destination for the
-     * imported timeline. Otherwise merge the imported material into
-     * the existing timeline.
-     */
     const isEmpty =
       tl.items.length === 0 &&
       tl.tags.length === 0;
 
-    await mergeImportedTimeline(tl, data, isEmpty);
+    let result;
 
-    /*
-     * Reinitialize the timeline because imported dates are strings,
-     * labels need measuring, and _timeline references need establishing.
-     */
-    initializeTimeline(tl);
+    if (format === "view") {
 
-    /*
-     * Existing views reference the same timeline object/key, so rebuild
-     * their item positions after adding the imported material.
-     */
-    for (const vw of appState.views) {
-      if (vw.tlKey === tl._key) {
-        initializeView(vw);
+      result = await mergeImportedView(tl, data);
+
+    } else {
+
+      let mode = "Overwrite";
+
+      if (!isEmpty) {
+
+        Util.hideGlobalBusyCursor();
+
+        mode = await selectImportMode();
+
+        if (!mode) return false;
+
+        Util.showGlobalBusyCursor();
       }
+
+      result = await mergeImportedTimeline(tl, data, mode);
     }
 
-    tl._dirty = true;
+    /*
+     * All imported entities and images have now been prepared.
+     * Validate the proposed result before modifying the destination.
+     */
+    validateImportResult(result);
 
-    positionViews(false);
-    draw(true);
+    commitImport(tl, result);
 
     return true;
 
   } catch (err) {
+
     console.error("Import failed:", err);
     alert(`Import failed: ${err.message}`);
+
     return false;
 
   } finally {
@@ -385,23 +384,62 @@ function selectTimelineImportFile() {
   });
 }
 
+async function selectImportMode() {
+
+  const result = await showModalDialog({
+    message: "Merge with or overwrite the existing timeline?",
+    buttons: ["Merge", "Overwrite", "Cancel"]
+    /*buttons: [
+      { label: "Merge", value: "merge" },
+      { label: "Overwrite", value: "overwrite" },
+      { label: "Cancel", value: "cancel" }
+    ]*/
+  });
+
+  if (result === "Merge" || result === "Overwrite") {
+    return result;
+  }
+
+  return null;
+}
+
+
+/******************************* Import validation *******************************/
+
 function validateImportedEntities(entities, entityType, ids) {
+
   for (const entity of entities) {
-    if (!entity || typeof entity !== "object" || Array.isArray(entity)) {
+
+    if (
+      !entity ||
+      typeof entity !== "object" ||
+      Array.isArray(entity)
+    ) {
       throw new Error(`Invalid ${entityType} definition.`);
     }
 
-    // IDs are also used in image filenames. UUIDs are not required.
-    if (typeof entity.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(entity.id) || entity.id === "timeline") {
-      throw new Error(`Every imported ${entityType} must have a filename-safe ID other than "timeline".`);
+    // IDs are also used in image filenames.
+    if (
+      typeof entity.id !== "string" ||
+      !/^[A-Za-z0-9_-]+$/.test(entity.id) ||
+      entity.id === "timeline"
+    ) {
+      throw new Error(
+        `Every imported ${entityType} must have a filename-safe ID other than "timeline".`
+      );
     }
 
     if (ids.has(entity.id)) {
       throw new Error(`Duplicate entity ID "${entity.id}".`);
     }
 
-    if (typeof entity.label !== "string" || !entity.label.trim()) {
-      throw new Error(`Every imported ${entityType} must have a label.`);
+    if (
+      typeof entity.label !== "string" ||
+      !entity.label.trim()
+    ) {
+      throw new Error(
+        `Every imported ${entityType} must have a label.`
+      );
     }
 
     ids.add(entity.id);
@@ -410,313 +448,421 @@ function validateImportedEntities(entities, entityType, ids) {
 
 function validateTimelineImport(data) {
 
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data)
+  ) {
     throw new Error("The file does not contain an OpenTL timeline.");
   }
 
   /*
-   * If an OpenTL format marker is present, it must be one we understand.
-   *
-   * The marker is not mandatory here so that AI-generated timeline files
-   * can remain relatively easy to produce.
+   * A missing format marker is treated as a full timeline.
+   * This continues to accommodate AI-generated timeline files.
    */
+  const format = data.openTL?.format ?? "timeline";
+
   if (data.openTL) {
-    if (data.openTL.format !== "timeline") {
-      throw new Error(
-        `Unsupported OpenTL format: ${data.openTL.format ?? "unknown"}.`
-      );
-    }
 
     if (data.openTL.version !== 1) {
       throw new Error(
-        `Unsupported OpenTL timeline version: ${data.openTL.version ?? "unknown"}.`
+        `Unsupported OpenTL version: ${data.openTL.version ?? "unknown"}.`
       );
     }
+  }
+
+  if (format !== "timeline" && format !== "view") {
+    throw new Error(`Unsupported OpenTL format: ${format}.`);
   }
 
   if (!Array.isArray(data.items)) {
     throw new Error('The timeline must contain an "items" array.');
   }
 
-  if (data.tags !== undefined && !Array.isArray(data.tags)) {
+  if (
+    data.tags !== undefined &&
+    !Array.isArray(data.tags)
+  ) {
     throw new Error('"tags" must be an array.');
   }
 
+  if (format === "view" && data.tags?.length) {
+    throw new Error("A view import cannot contain tag definitions.");
+  }
+
   const ids = new Set();
+
   validateImportedEntities(data.tags ?? [], "tag", ids);
   validateImportedEntities(data.items, "item", ids);
 
-  // Reject obsolete label-based relationships rather than silently losing them.
   for (const tag of data.tags ?? []) {
+
     if (tag.parent != null) {
-      throw new Error(`Tag "${tag.label}" must use parentId instead of parent.`);
+      throw new Error(
+        `Tag "${tag.label}" must use parentId instead of parent.`
+      );
+    }
+
+    if (
+      tag.parentId != null &&
+      typeof tag.parentId !== "string"
+    ) {
+      throw new Error(
+        `Tag "${tag.label}" has an invalid parentId.`
+      );
+    }
+
+    if (tag.parentId === tag.id) {
+      throw new Error(
+        `Tag "${tag.label}" cannot be its own parent.`
+      );
+    }
+
+    if (
+      tag.order != null &&
+      !Number.isFinite(tag.order)
+    ) {
+      throw new Error(
+        `Tag "${tag.label}" has an invalid order.`
+      );
     }
   }
+
   for (const item of data.items) {
+
     if (item.tags != null) {
-      throw new Error(`Item "${item.label}" must use tagIds instead of tags.`);
+      throw new Error(
+        `Item "${item.label}" must use tagIds instead of tags.`
+      );
     }
-    if (item.tagIds != null && !Array.isArray(item.tagIds)) {
-      throw new Error(`Item "${item.label}" must have an array of tagIds.`);
+
+    if (
+      item.tagIds != null &&
+      !Array.isArray(item.tagIds)
+    ) {
+      throw new Error(
+        `Item "${item.label}" must have an array of tagIds.`
+      );
+    }
+
+    if (
+      item.tagIds?.some(id => typeof id !== "string")
+    ) {
+      throw new Error(
+        `Item "${item.label}" contains an invalid tag ID.`
+      );
+    }
+
+    if (
+      item.tagProminence != null &&
+      (
+        typeof item.tagProminence !== "object" ||
+        Array.isArray(item.tagProminence)
+      )
+    ) {
+      throw new Error(
+        `Item "${item.label}" has invalid tagProminence.`
+      );
+    }
+  }
+
+  return format;
+}
+
+function validateImportResult(result) {
+
+  /*
+   * Validate the complete resulting timeline, rather than just the
+   * imported entities. This permits partial imports to reference
+   * tags already present in the destination.
+   */
+  const ids = new Set();
+
+  validateImportedEntities(result.tags, "tag", ids);
+  validateImportedEntities(result.items, "item", ids);
+
+  const tagsById = new Map(
+    result.tags.map(tag => [tag.id, tag])
+  );
+
+  for (const tag of result.tags) {
+
+    if (
+      tag.parentId != null &&
+      !tagsById.has(tag.parentId)
+    ) {
+      throw new Error(
+        `Tag "${tag.label}" refers to an unknown parent ID "${tag.parentId}".`
+      );
+    }
+  }
+
+  validateTagHierarchy(tagsById);
+
+  /*
+   * Remove orphaned item tag references and prominence overrides.
+   * Do this on the proposed result, not the destination timeline.
+   */
+  for (const item of result.items) {
+
+    item.tagIds = [...new Set(
+      (item.tagIds ?? []).filter(id => tagsById.has(id))
+    )];
+
+    if (item.tagProminence) {
+
+      const tagProminence = Object.create(null);
+
+      for (const [tagId, prominence] of Object.entries(item.tagProminence)) {
+
+        if (!item.tagIds.includes(tagId)) continue;
+
+        if (
+          !Number.isInteger(prominence) ||
+          prominence < 1 ||
+          prominence > 5
+        ) {
+          continue;
+        }
+
+        tagProminence[tagId] = prominence;
+      }
+
+      item.tagProminence =
+        Object.keys(tagProminence).length
+          ? tagProminence
+          : undefined;
+    }
+
+    if (item.tagIds.length === 0) {
+      item.include = true;
     }
   }
 }
 
-async function mergeImportedTimeline(tl, data, isEmpty) {
+function validateTagHierarchy(tagsById) {
+
+  const validated = new Set();
+
+  for (const tag of tagsById.values()) {
+
+    const visited = new Set();
+
+    let current = tag;
+
+    while (current) {
+
+      if (validated.has(current.id)) break;
+
+      if (visited.has(current.id)) {
+        throw new Error(
+          `Circular tag hierarchy involving "${current.label}".`
+        );
+      }
+
+      visited.add(current.id);
+
+      current = current.parentId == null
+        ? null
+        : tagsById.get(current.parentId);
+    }
+
+    for (const id of visited) {
+      validated.add(id);
+    }
+  }
+}
+
+
+/******************************* Merge / Overwrite timeline *******************************/
+
+async function mergeImportedTimeline(tl, data, mode) {
+
+  const overwrite = mode === "Overwrite";
+
+  /*
+   * Work with temporary collections so validation or image-processing
+   * failures do not modify the destination timeline.
+   */
+  const tagsById = new Map(
+    overwrite
+      ? []
+      : tl.tags.map(tag => [tag.id, { ...tag }])
+  );
+
+  const itemsById = new Map(
+    overwrite
+      ? []
+      : tl.items.map(item => [item.id, { ...item }])
+  );
 
   const importedTags = data.tags ?? [];
-  const importedItems = data.items ?? [];
 
   /*
-   * Preserve existing IDs where possible, but never permit an imported
-   * entity to collide with something already in the destination.
+   * Imported entities replace existing entities with matching IDs.
+   * No properties are inherited from the replaced entities.
    */
-  const usedIds = new Set([
-    "timeline", // reserved for the timeline thumbnail
-    ...tl.tags.map(tag => tag.id),
-    ...tl.items.map(item => item.id)
-  ]);
-
-  // Translate source tag IDs to destination IDs after collision handling.
-  const importedTagIdMap = new Map();
-
-  let importTag = null;
-
-  if (!isEmpty) {
-
-    importTag = {
-      id: uniqueImportedId(null, usedIds),
-      label: importedTagLabel(),
-      parentId: null,
-      order: nextRootTagOrder(tl),
-      image: null,
-      details: null
-    };
-
-    usedIds.add(importTag.id);
-    tl.tags.push(importTag);
-  }
-
-
-  /*
-   * First pass: create every imported tag and assign its ID.
-   * Parent relationships are resolved in a second pass so tag ordering
-   * in the JSON file doesn't matter.
-   */
-  const newTags = [];
-
   for (let index = 0; index < importedTags.length; index++) {
 
     const source = importedTags[index];
 
-    const id = uniqueImportedId(
-      source.id,
-      usedIds
-    );
+    const tag = await deserializeImportedTag(source, index);
 
-    usedIds.add(id);
-
-    const tag = {
-      id,
-      label: source.label.trim(),
-      parentId: null,
-      order: source.order ?? index,
-      details: source.details ?? null
-    };
-
-    importedTagIdMap.set(source.id, id);
-
-    tag.image = await deserializeImportedImage(
-      source.image,
-      id
-    );
-
-    newTags.push({
-      source,
-      tag
-    });
+    tagsById.set(tag.id, tag);
   }
 
+  for (const source of data.items) {
 
-  // Second pass: resolve parent IDs after all tags have been assigned IDs.
-  for (const { source, tag } of newTags) {
-    if (source.parentId) {
-      const parentId = importedTagIdMap.get(source.parentId);
-      if (!parentId) {
-        throw new Error(`Tag "${tag.label}" refers to an unknown parent ID.`);
-      }
-      tag.parentId = parentId;
-    } else {
-      tag.parentId = importTag?.id ?? null;
-    }
+    const item = await deserializeImportedItem(source);
+
+    itemsById.set(item.id, item);
   }
 
-  for (const { tag } of newTags) {
-    tl.tags.push(tag);
-  }
+  const result = {
+    tags: [...tagsById.values()],
+    items: [...itemsById.values()],
 
+    title: tl.title,
+    details: tl.details,
+    image: tl.image
+  };
+
+  normalizeImportedTagOrder(
+    result.tags,
+    overwrite ? [] : tl.tags,
+    importedTags,
+    mode
+  );
 
   /*
-   * If the destination is empty, the imported timeline metadata becomes
-   * its metadata. We deliberately retain tl.id: the blank timeline is the
-   * destination object and may already have views/cache entries referring
-   * to its identity.
+   * The destination timeline retains its identity and storage location.
+   *
+   * Overwrite replaces its metadata.
+   * Merge updates metadata only when explicitly supplied.
    */
-  if (isEmpty) {
-
-    if (data.title !== undefined) {
-      tl.title = data.title;
-    }
-
-    if (data.details !== undefined) {
-      tl.details = data.details;
-    }
-
-    if (data.image?.thumbnail) {
-      tl.image = await deserializeImportedImage(
-        data.image,
-        "timeline"
-      );
-    } else {
-      tl.image = null;
-    }
+  if (data.title !== undefined) {
+    result.title = data.title;
   }
 
+  if (overwrite || data.details !== undefined) {
+    result.details = data.details ?? null;
+  }
 
-  for (const source of importedItems) {
+  if (overwrite || data.image !== undefined) {
 
-    const id = uniqueImportedId(
-      source.id,
-      usedIds
+    result.image = await deserializeImportedImage(
+      data.image,
+      "timeline"
     );
+  }
 
-    usedIds.add(id);
+  return result;
+}
 
-    const tagIds = resolveImportedItemTags(
-      source,
-      importedTagIdMap
-    );
 
-    /*
-     * Every item merged into an existing timeline is also explicitly
-     * associated with the generated Imported... tag.
-     */
-    if (importTag && !tagIds.includes(importTag.id)) {
-      tagIds.push(importTag.id);
-    }
+/******************************* Merge imported view *******************************/
 
-    const item = {
-      id,
+async function mergeImportedView(tl, data) {
 
-      itemType:
-        source.itemType ?? "event",
+  /*
+   * A view import creates a new root tag representing the imported
+   * view. Existing items retain their identities and relationships.
+   */
+  const tags = tl.tags.map(tag => ({ ...tag }));
 
-      dateSpecification:
-        source.dateSpecification ??
-        (source.dateFrom || source.dateTo ? "range" : "point"),
+  const itemsById = new Map(
+    tl.items.map(item => [item.id, { ...item }])
+  );
 
-      prominence:
-        source.prominence ?? 3,
+  const tagId = createViewTagId(tl, data);
 
-      tagProminence:
-        resolveImportedTagProminence(source, importedTagIdMap),
+  const viewTag = {
+    id: tagId,
+    label: data.title?.trim() || importedTagLabel(),
+    parentId: null,
+    order: nextRootTagOrder(tl),
+    details: data.details ?? null,
+    image: await deserializeImportedImage(data.image, tagId)
+  };
 
-      label:
-        source.label,
+  tags.push(viewTag);
 
-      date:
-        source.date,
+  for (const source of data.items) {
 
-      dateFrom:
-        source.dateFrom,
+    const existing = itemsById.get(source.id);
 
-      dateTo:
-        source.dateTo,
+    const item = await deserializeImportedItem(source);
 
-      fadeLeft:
-        source.fadeLeft,
-
-      fadeRight:
-        source.fadeRight,
-
-      color:
-        source.color,
-
-      colorLeft:
-        source.colorLeft,
-
-      colorRight:
-        source.colorRight,
-
-      details:
-        source.details ?? null,
-
-      tagIds,
+    if (existing) {
 
       /*
-       * An imported standalone/view timeline should appear normally.
-       *
-       * When merging into an existing timeline, keep the imported material
-       * out of the base view initially; its Imported... tag provides an
-       * immediate view of the entire imported set.
+       * Preserve relationships and base-timeline presentation.
+       * Ordinary item properties are replaced by the imported values.
        */
-      include:
-        isEmpty
-          ? (source.include ?? true)
-          : false
-    };
+      item.tagIds = [...new Set([
+        ...(existing.tagIds ?? []),
+        tagId
+      ])];
 
-    item.image = await deserializeImportedImage(
-      source.image,
-      id
-    );
+      item.include = existing.include ?? true;
 
-    tl.items.push(item);
+      item.prominence = existing.prominence ?? 3;
+
+      item.tagProminence = Object.assign(
+        Object.create(null),
+        existing.tagProminence ?? {}
+      );
+
+      /*
+       * The prominence in the exported view becomes an override
+       * for the newly created destination tag.
+       */
+      const viewProminence = source.prominence ?? 3;
+
+      if (viewProminence !== item.prominence) {
+        item.tagProminence[tagId] = viewProminence;
+      }
+
+      if (!Object.keys(item.tagProminence).length) {
+        item.tagProminence = undefined;
+      }
+
+    } else {
+
+      /*
+       * New items are initially visible only within the imported view.
+       */
+      item.tagIds = [tagId];
+      item.include = false;
+      item.tagProminence = undefined;
+    }
+
+    itemsById.set(item.id, item);
   }
+
+  return {
+    tags,
+    items: [...itemsById.values()],
+
+    // A view import never changes timeline-level metadata.
+    title: tl.title,
+    details: tl.details,
+    image: tl.image
+  };
 }
 
-function resolveImportedItemTags(item, importedTagIdMap) {
-  if (!Array.isArray(item.tagIds)) return [];
+function createViewTagId(tl, data) {
 
-  return [...new Set(
-    item.tagIds
-      .map(id => importedTagIdMap.get(id))
-      .filter(Boolean)
-  )];
-}
-
-function resolveImportedTagProminence(item, importedTagIdMap) {
-  const source = item.tagProminence;
-
-  if (
-    !source ||
-    typeof source !== "object" ||
-    Array.isArray(source)
-  ) {
-    return undefined;
-  }
-
-  const result = Object.create(null);
-
-  for (const [sourceId, prominence] of Object.entries(source)) {
-    const id = importedTagIdMap.get(sourceId);
-
-    // Ignore overrides referencing unknown tags
-    if (!id) continue;
-
-    result[id] = prominence;
-  }
-
-  return Object.keys(result).length > 0
-    ? result
-    : undefined;
-}
-
-function uniqueImportedId(requestedId, usedIds) {
-
-  if (requestedId && !usedIds.has(requestedId)) {
-    return requestedId;
-  }
+  /*
+   * This is a genuinely new tag, not a replacement ID for an
+   * imported entity.
+   */
+  const usedIds = new Set([
+    "timeline",
+    ...tl.tags.map(tag => tag.id),
+    ...tl.items.map(item => item.id),
+    ...data.items.map(item => item.id)
+  ]);
 
   let id;
 
@@ -729,9 +875,7 @@ function uniqueImportedId(requestedId, usedIds) {
 
 function importedTagLabel() {
 
-  const now = new Date();
-
-  const stamp = now.toLocaleString("en-US", {
+  const stamp = new Date().toLocaleString("en-US", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -744,16 +888,330 @@ function importedTagLabel() {
 
 function nextRootTagOrder(tl) {
 
-  const rootTags = tl.tags.filter(
-    tag => !tag.parentId
-  );
+  const rootTags = tl.tags.filter(tag => !tag.parentId);
 
-  if (rootTags.length === 0) return 0;
+  if (!rootTags.length) return 0;
 
   return Math.max(
     ...rootTags.map(tag => tag.order ?? 0)
   ) + 1;
 }
+
+
+/******************************* Tag ordering *******************************/
+
+function normalizeImportedTagOrder(
+  tags,
+  existingTags,
+  importedTags,
+  mode
+) {
+
+  const existingById = new Map(
+    existingTags.map(tag => [tag.id, tag])
+  );
+
+  const importedById = new Map(
+    importedTags.map((tag, index) => [
+      tag.id,
+      {
+        order: tag.order ?? index,
+        index
+      }
+    ])
+  );
+
+  // Group tags by their resulting parent.
+  const siblingsByParent = new Map();
+
+  for (const tag of tags) {
+
+    const parentId = tag.parentId ?? null;
+
+    if (!siblingsByParent.has(parentId)) {
+      siblingsByParent.set(parentId, []);
+    }
+
+    siblingsByParent.get(parentId).push(tag);
+  }
+
+  for (const siblings of siblingsByParent.values()) {
+
+    if (mode === "Overwrite") {
+
+      // Honor the imported relative ordering.
+      siblings.sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0)
+      );
+
+    } else {
+
+      const retained = [];
+      const appended = [];
+
+      for (const tag of siblings) {
+
+        const existing = existingById.get(tag.id);
+
+        const sameParent =
+          existing &&
+          (existing.parentId ?? null) ===
+          (tag.parentId ?? null);
+
+        if (sameParent) {
+
+          // Preserve the destination order of existing siblings.
+          tag.order = existing.order ?? 0;
+
+          retained.push(tag);
+
+        } else {
+
+          // New and reparented tags follow existing siblings.
+          appended.push(tag);
+        }
+      }
+
+      retained.sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0)
+      );
+
+      appended.sort((a, b) => {
+
+        const aImport = importedById.get(a.id);
+        const bImport = importedById.get(b.id);
+
+        const aOrder = aImport?.order ?? a.order ?? 0;
+        const bOrder = bImport?.order ?? b.order ?? 0;
+
+        return (
+          aOrder - bOrder ||
+          (aImport?.index ?? 0) - (bImport?.index ?? 0)
+        );
+      });
+
+      siblings.length = 0;
+      siblings.push(...retained, ...appended);
+    }
+
+    // Normalize sibling order to consecutive integers.
+    siblings.forEach((tag, index) => {
+      tag.order = index;
+    });
+  }
+}
+
+
+/******************************* Deserialize imported entities *******************************/
+
+async function deserializeImportedTag(source, index) {
+
+  return {
+    id: source.id,
+    label: source.label.trim(),
+    parentId: source.parentId ?? null,
+    order: source.order ?? index,
+    details: source.details ?? null,
+    image: await deserializeImportedImage(
+      source.image,
+      source.id
+    )
+  };
+}
+
+async function deserializeImportedItem(source) {
+
+  return {
+    id: source.id,
+
+    itemType:
+      source.itemType ?? "event",
+
+    dateSpecification:
+      source.dateSpecification ??
+      (source.dateFrom || source.dateTo ? "range" : "point"),
+
+    prominence:
+      source.prominence ?? 3,
+
+    tagProminence:
+      source.tagProminence
+        ? Object.assign(
+            Object.create(null),
+            source.tagProminence
+          )
+        : undefined,
+
+    label:
+      source.label,
+
+    date:
+      source.date,
+
+    dateFrom:
+      source.dateFrom,
+
+    dateTo:
+      source.dateTo,
+
+    fadeLeft:
+      source.fadeLeft,
+
+    fadeRight:
+      source.fadeRight,
+
+    color:
+      source.color,
+
+    colorLeft:
+      source.colorLeft,
+
+    colorRight:
+      source.colorRight,
+
+    details:
+      source.details ?? null,
+
+    tagIds:
+      [...(source.tagIds ?? [])],
+
+    include:
+      source.include ?? true,
+
+    image:
+      await deserializeImportedImage(
+        source.image,
+        source.id
+      )
+  };
+}
+
+
+/******************************* Commit import *******************************/
+
+function commitImport(tl, result) {
+
+  /*
+   * Retain the previous state in case initialization fails.
+   * The destination timeline object itself is never replaced.
+   */
+  const previous = {
+    tags: tl.tags,
+    items: tl.items,
+    title: tl.title,
+    details: tl.details,
+    image: tl.image,
+    dirty: tl._dirty
+  };
+
+  const selected = appState.selected;
+
+  const selectedItemId =
+    selected?.timeline === tl
+      ? selected.item?.id
+      : null;
+
+  const affectedViews = appState.views.filter(
+    vw => vw.tlKey === tl._key
+  );
+
+  const previousViewFilters = affectedViews.map(vw => ({
+    vw,
+    tagFilter: vw.tagFilter
+  }));
+
+  try {
+
+    /*
+     * Only editable timeline properties are replaced.
+     * tl.id, tl._key, tl._file, tl._scope and tl._mode remain intact.
+     */
+    tl.tags = result.tags;
+    tl.items = result.items;
+
+    tl.title = result.title;
+    tl.details = result.details;
+    tl.image = result.image;
+
+    initializeTimeline(tl);
+
+    const validTagIds = new Set(
+      tl.tags.map(tag => tag.id)
+    );
+
+    for (const vw of affectedViews) {
+
+      /*
+       * An Overwrite may remove a tag associated with an open view.
+       * Convert such a view to the base timeline.
+       */
+      if (
+        vw.tagFilter &&
+        !validTagIds.has(vw.tagFilter)
+      ) {
+        vw.tagFilter = null;
+      }
+
+      initializeView(vw);
+    }
+
+    /*
+     * Selected items may have been replaced or removed.
+     * Resolve the selection to the resulting item object.
+     */
+    if (selected?.timeline === tl) {
+
+      selected.item = selectedItemId
+        ? tl.items.find(item => item.id === selectedItemId) ?? null
+        : null;
+    }
+
+    /*
+     * Existing image cache entries may refer to replaced images
+     * belonging to the same entity IDs.
+     */
+    clearCachedImagesForTimeline(tl);
+
+    tl._dirty = true;
+
+    positionViews(false);
+    draw(true);
+
+  } catch (err) {
+
+    // Restore the destination if initialization failed.
+    tl.tags = previous.tags;
+    tl.items = previous.items;
+    tl.title = previous.title;
+    tl.details = previous.details;
+    tl.image = previous.image;
+    tl._dirty = previous.dirty;
+
+    initializeTimeline(tl);
+
+    for (const { vw, tagFilter } of previousViewFilters) {
+
+      vw.tagFilter = tagFilter;
+
+      initializeView(vw);
+    }
+
+    if (selected?.timeline === tl) {
+
+      selected.item = selectedItemId
+        ? tl.items.find(item => item.id === selectedItemId) ?? null
+        : null;
+    }
+
+    positionViews(false);
+    draw(true);
+
+    throw err;
+  }
+}
+
+
+/******************************* Import images *******************************/
 
 /*
  * Portable images contain the full-sized image as image.thumbnail.
@@ -803,6 +1261,7 @@ function resizeImportedImage(dataUrl, width, height) {
     img.onload = () => {
 
       try {
+
         const canvas = document.createElement("canvas");
 
         canvas.width = width;
