@@ -39,6 +39,15 @@ app.http('publishTimeline', {
       const body = await request.json().catch(() => ({}));
       const timelineFile = body?.timelineFile || body?.file || body?.name;
 
+      // Publication visibility. Default to searchable for backward compatibility.
+      const searchable = body?.searchable === undefined
+        ? true
+        : body.searchable;
+
+      if (typeof searchable !== 'boolean') {
+        return badRequest('searchable must be a boolean.');
+      }
+
       if (!timelineFile) return badRequest('Missing timelineFile.');
 
       let safeTimelineFile;
@@ -100,8 +109,14 @@ app.http('publishTimeline', {
         return badRequest(e.message);
       }
 
-      // 1. Promote timeline JSON.
-      await copyBlob(container, privateTimelineName, publicTimelineName);
+      // 1. Promote timeline JSON with publication metadata.
+      await copyBlob(
+        container,
+        privateTimelineName,
+        publicTimelineName,
+        {},
+        { searchable: String(searchable) }
+      );
 
       // 2. Reconcile image folder.
       const privateImages = new Set();
@@ -151,12 +166,11 @@ app.http('publishTimeline', {
         publicBase
       );
 
-
-
       return json(200, {
         ok: true,
         timelineId,
         timelineFile: safeTimelineFile,
+        searchable,
         mappingFile,
         copiedTimeline: true,
         copiedImages,
@@ -170,7 +184,13 @@ app.http('publishTimeline', {
   }
 });
 
-async function copyBlob(container, sourceName, destName, overrides = {}) {
+async function copyBlob(
+  container,
+  sourceName,
+  destName,
+  overrides = {},
+  metadata = {}
+) {
   const sourceClient = container.getBlockBlobClient(sourceName);
   const destClient = container.getBlockBlobClient(destName);
 
@@ -184,10 +204,10 @@ async function copyBlob(container, sourceName, destName, overrides = {}) {
       blobContentType: props.contentType,
       blobContentEncoding: props.contentEncoding,
       ...overrides
-    }
+    },
+    metadata
   });
 }
-
 
 /***************** Index file handling ******************/
 
