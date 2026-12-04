@@ -477,7 +477,8 @@ async function tempSimulateList(scope) {
   await Util.sleep(100);
   if (scope === "public") {
     return([
-      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Rob Innes.json.gz"}
+      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Rob Innes.json.gz", searchable:true},
+      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Private Timeline.json.gz", searchable:false}
     ]);
   } else {
     return([ 

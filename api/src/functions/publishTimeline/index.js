@@ -178,7 +178,7 @@ app.http('publishTimeline', {
       });
 
     } catch (err) {
-      context.log.error('publishTimeline failed', err);
+      context.error('publishTimeline failed', err);
       return serverError('Failed to publish timeline', err);
     }
   }
@@ -269,86 +269,81 @@ async function writePublicTimelineMapping(
   publicBase
 ) {
   const mappingName = `${PUBLIC_INDEX_PREFIX}${timelineId}.json`;
+  const mappingClient = container.getBlockBlobClient(mappingName);
 
   const mapping = JSON.stringify({
     file: publicTimelineName
   });
 
-  const mappingClient =
-    container.getBlockBlobClient(mappingName);
+  const blobHTTPHeaders = {
+    blobContentType: 'application/json; charset=utf-8'
+  };
 
-  try {
-    /*
-     * Create the mapping only if it does not already exist.
-     *
-     * This makes Azure Blob Storage arbitrate simultaneous attempts
-     * to claim the same timeline ID.
-     */
-    await mappingClient.upload(
-      mapping,
-      Buffer.byteLength(mapping),
-      {
-        conditions: {
-          ifNoneMatch: '*'
-        },
-        blobHTTPHeaders: {
-          blobContentType: 'application/json; charset=utf-8'
-        }
-      }
-    );
-
-  } catch (err) {
-
-    /*
-     * 412 means somebody already owns this ID. This may simply
-     * be this user's existing mapping, including a rename.
-     */
-    if (err.statusCode !== 412) {
-      throw err;
-    }
-
-    const buffer = await mappingClient.downloadToBuffer();
-
-    let existing;
-
+  // Create the mapping if it does not already exist.
+  if (!(await mappingClient.exists())) {
     try {
-      existing = JSON.parse(buffer.toString('utf8'));
-    } catch {
-      throw new Error(
-        `Public timeline mapping "${mappingName}" is invalid.`
-      );
-    }
-
-    /*
-     * The existing mapping may be changed only if it belongs
-     * to this user's public folder.
-     */
-    if (
-      typeof existing.file !== 'string' ||
-      !existing.file.startsWith(publicBase)
-    ) {
-      throw new Error(
-        `Timeline ID "${timelineId}" is already assigned to another user's public timeline.`
-      );
-    }
-
-    /*
-     * This ID already belongs to this user. Update the mapping
-     * if the timeline's filename/path has changed.
-     */
-    if (existing.file !== publicTimelineName) {
       await mappingClient.upload(
         mapping,
         Buffer.byteLength(mapping),
         {
-          overwrite: true,
-          blobHTTPHeaders: {
-            blobContentType: 'application/json; charset=utf-8'
-          }
+          conditions: {
+            ifNoneMatch: '*'
+          },
+          blobHTTPHeaders
         }
       );
+
+      return mappingName;
+
+    } catch (err) {
+      // Another request may have created the mapping
+      // since the existence check.
+      if (err.statusCode !== 412) {
+        throw err;
+      }
     }
   }
+
+  // Read the existing mapping and verify ownership.
+  const props = await mappingClient.getProperties();
+  const buffer = await mappingClient.downloadToBuffer();
+
+  let existing;
+
+  try {
+    existing = JSON.parse(buffer.toString('utf8'));
+  } catch {
+    throw new Error(
+      `Public timeline mapping "${mappingName}" is invalid.`
+    );
+  }
+
+  if (
+    typeof existing.file !== 'string' ||
+    !existing.file.startsWith(publicBase)
+  ) {
+    throw new Error(
+      `Timeline ID "${timelineId}" is already assigned ` +
+      `to another user's public timeline.`
+    );
+  }
+
+  // Nothing to do if the mapping is unchanged.
+  if (existing.file === publicTimelineName) {
+    return mappingName;
+  }
+
+  // Update the mapping if the timeline's path has changed.
+  await mappingClient.upload(
+    mapping,
+    Buffer.byteLength(mapping),
+    {
+      conditions: {
+        ifMatch: props.etag
+      },
+      blobHTTPHeaders
+    }
+  );
 
   return mappingName;
 }
