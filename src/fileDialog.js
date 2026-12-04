@@ -154,6 +154,19 @@ function renderOpenTimelineTable() {
     const nameTd = document.createElement('td');
     nameTd.textContent = displayName;
 
+    // Identify unlisted public timelines.
+    if (blob.searchable === false) {
+      const indicator = document.createElement('span');
+
+      indicator.className = 'open-dialog__unlisted';
+      indicator.textContent = 'Unlisted';
+      indicator.title =
+        'Anyone with a link can open this timeline, ' +
+        'but only you can see it in this list.';
+
+      nameTd.appendChild(indicator);
+    }
+
     const lastModifiedTd = document.createElement('td');
     lastModifiedTd.textContent = blob.lastModified
       ? new Date(blob.lastModified).toLocaleString()

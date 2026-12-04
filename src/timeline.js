@@ -402,14 +402,16 @@ export async function saveTimeline(tl) {
   }
 }
 
-export async function publishTimeline(tl) {
+export async function publishTimeline(tl, searchable = true) {
   Util.showGlobalBusyCursor();
+
   try {
-    await publishTimelineToPublic(tl._file);
+    await publishTimelineToPublic(tl._file, searchable);
   } catch (err) {
     console.error('Publish failed:', err.message);
+  } finally {
+    Util.hideGlobalBusyCursor();
   }
-  Util.hideGlobalBusyCursor();
 }
 
 export function closeTimeline(tlKey) {
