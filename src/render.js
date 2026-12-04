@@ -864,7 +864,7 @@ function positionLabelsForVw(vw){
   // reconcile newItemPosArray with existing vw.itemPos
   for (const newIP of newItemPosArray) {
     if (newIP._right < vp.left || newIP._left > vp.right) continue;  // no need to animate off the screen
-    if (newIP.yOffset === -1) continue;
+    if (newIP.yOffset === -1 || newIP.yOffset === null) continue;
     const origIP = vw.itemPos.find((ip) => ip.item === newIP.item);
     if (origIP) {
       if (newIP.yOffset != origIP.yOffset) {  // need to reposition
@@ -875,7 +875,7 @@ function positionLabelsForVw(vw){
         }
         newIP.newYOffset = newIP.yOffset;
         newIP.yOffset = origIP.yOffset;
-        appState.zoom.isZooming = true;
+        if (!appState.zoom.isZooming) appState.zoom.isZooming = true;
       }
     }
   };

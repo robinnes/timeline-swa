@@ -333,7 +333,8 @@ async function cancelTimelineEdit() {
   } else if (tl._dirty) {
     const ok = await showModalDialog({message:'Abandon changes to timeline and revert to saved version?'});
     if (!ok) return;
-
+    /*const retVal = await showModalDialog({message:"Abandon changes to timeline and revert to saved version?", buttons:["OK", "Cancel"]});
+      if (retVal !== "OK") return;*/
     // reload timeline from storage
     loadTimeline(tl._file).then((newTL) => {
       // update UI to new timeline object
@@ -423,15 +424,17 @@ timelinePublishBtn.addEventListener('click', (e) => {
 });
 
 async function tryPublishTimeline() {
-  // check/ensure session is still active
-  if (!await checkSession()) return;
-
   const tl = appState.selected.timeline;
-  
-  const ok = await showModalDialog({message:'Make timeline available to the public?'});
-  if (!ok) return;
 
-  publishTimeline(tl);
+  const choice = await showModalDialog({
+    message: 'Should this timeline be searchable by the public? ' +
+             'If No, anyone with a link can still open it.',
+    buttons: ['Yes', 'No', 'Cancel']
+  });
+
+  if (choice !== 'Yes' && choice !== 'No') return;
+
+  await publishTimeline(tl, choice === 'Yes');
 }
 
 

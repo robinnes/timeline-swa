@@ -154,6 +154,19 @@ function renderOpenTimelineTable() {
     const nameTd = document.createElement('td');
     nameTd.textContent = displayName;
 
+    // Identify unlisted public timelines.
+    if (blob.searchable === false) {
+      const indicator = document.createElement('span');
+
+      indicator.className = 'open-dialog__unlisted';
+      indicator.textContent = 'Unlisted';
+      indicator.title =
+        'Anyone with a link can open this timeline, ' +
+        'but only you can see it in this list.';
+
+      nameTd.appendChild(indicator);
+    }
+
     const lastModifiedTd = document.createElement('td');
     lastModifiedTd.textContent = blob.lastModified
       ? new Date(blob.lastModified).toLocaleString()
@@ -464,7 +477,8 @@ async function tempSimulateList(scope) {
   await Util.sleep(100);
   if (scope === "public") {
     return([
-      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Rob Innes.json.gz"}
+      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Rob Innes.json.gz", searchable:true},
+      {lastModified:"Mon, 17 Nov 2025 03:04:39 GMT", name:"wrob/Private Timeline.json.gz", searchable:false}
     ]);
   } else {
     return([ 

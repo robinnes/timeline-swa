@@ -202,15 +202,20 @@ export async function saveTimelineToStorage(scope, file, text) {
   }
 }
 
-export async function publishTimelineToPublic(file) {
+export async function publishTimelineToPublic(file, searchable = true) {
   const filename = Util.addTimelineFileExt(file);
+
   const resp = await fetch('/api/publishTimeline', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ timelineFile: filename })
+    body: JSON.stringify({
+      timelineFile: filename,
+      searchable
+    })
   });
 
   if (!resp.ok) throw new Error(await resp.text());
+
   return resp.json();
 }
 
