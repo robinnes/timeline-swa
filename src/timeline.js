@@ -336,16 +336,10 @@ function finishLoadedTimeline(tl, file, scope) {
   tl._mode = 'view';
 
   initializeTimeline(tl);
-tempUpdateProminence(tl);
+
   timelineCache.set(tl._key, tl);
 
   return tl;
-}
-
-function tempUpdateProminence(tl) {
-  tl.items.forEach(i => {
-    i.prominence += 1;
-  });
 }
 
 export function addNewTimeline(title) {
