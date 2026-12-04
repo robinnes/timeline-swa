@@ -860,7 +860,7 @@ function positionLabelsForVw(vw){
       }
     });
   }
-
+/*
   // reconcile newItemPosArray with existing vw.itemPos
   for (const newIP of newItemPosArray) {
     if (newIP._right < vp.left || newIP._left > vp.right) continue;  // no need to animate off the screen
@@ -879,6 +879,7 @@ function positionLabelsForVw(vw){
       }
     }
   };
+*/
   vw.itemPos = newItemPosArray;
 }
 
