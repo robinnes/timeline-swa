@@ -192,7 +192,7 @@ function validateTagProminence(item) {
       !item.tagIds.includes(tagId) ||
       !Number.isInteger(prominence) ||
       prominence < 1 ||
-      prominence > DRAW.MAX_SIGNIFICANCE
+      prominence > DRAW.MAX_PROMINENCE
     ) {
       delete item.tagProminence[tagId];
     }
@@ -336,10 +336,16 @@ function finishLoadedTimeline(tl, file, scope) {
   tl._mode = 'view';
 
   initializeTimeline(tl);
-
+tempUpdateProminence(tl);
   timelineCache.set(tl._key, tl);
 
   return tl;
+}
+
+function tempUpdateProminence(tl) {
+  tl.items.forEach(i => {
+    i.prominence += 1;
+  });
 }
 
 export function addNewTimeline(title) {

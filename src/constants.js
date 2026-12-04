@@ -25,7 +25,7 @@ export const DRAW = {
   LABEL_BRIGHTNESS: 0.85,  // default for label text
   DOT_HOVER_PAD: 6,  // maximum padding around dots for hover detection
   FADE_HIGHLIGHT_THRESHOLD: 0.4,  // lines where fade is below will not highlight
-  MAX_SIGNIFICANCE: 6,  // largest possible value for event.significance
+  MAX_PROMINENCE: 7,  // largest possible value for event.significance
   DEFAULT_LINE_COLOR: "blue",
   THUMB_SIZE: 128,        // size in square pixes of native thumbnail image (54)
   THUMB_LABEL_SIZE: 36,  // size rendered on the canvas
@@ -34,6 +34,7 @@ export const DRAW = {
   MIN_VIEW_CEILING: 280  // minimum height above the selected view
 };
 
+/*
 export const ZOOM = {
   SIZE_ADJ: 1,  // 3
   PERSISTENCE: 1.3,
@@ -52,6 +53,32 @@ export const ZOOM = {
     { threshold:8.5, growth:8.5 },  // 8.5, 9
     { threshold:9.5, growth:9.5 },  // 10, 11
     { threshold:10.5, growth:10.5 }
+  ]
+}
+*/
+
+export const ZOOM = {
+  SIZE_ADJ: 1,  // 3
+  PERSISTENCE: 1.3,
+  FADE_IN: 1.4,  // 0.4
+  FADE_OUT: 2,
+  EVENT_MASTER: [
+    { threshold:5.6, growth:1.5 },
+    { threshold:6.4, growth:1.5 },
+    { threshold:7.2, growth:1.5 },
+    { threshold:8, growth:1.5 },
+    { threshold:8.8, growth:1.5 },
+    { threshold:9.6, growth:1.5 },
+    { threshold:10.4, growth:1.5 }
+  ],
+  PERIOD_MASTER: [
+    { threshold:5.5, growth:5.5 },
+    { threshold:6.5, growth:6.5 },
+    { threshold:7.5, growth:7.5 },
+    { threshold:8.5, growth:8.5 },
+    { threshold:9.5, growth:9.5 },
+    { threshold:10.5, growth:10.5 },
+    { threshold:11.5, growth:11.5 }
   ]
 }
 

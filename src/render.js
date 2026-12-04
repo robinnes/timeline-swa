@@ -691,7 +691,7 @@ function registerItems(vw) {
   for (const iType of ['period', 'event']) {
 
     // iterate through items, highest prominence first to check the lowest ones for mouseover last
-    for (let prom = DRAW.MAX_SIGNIFICANCE; prom > 0; prom--) {
+    for (let prom = DRAW.MAX_PROMINENCE; prom > 0; prom--) {
       
       // process each item (determined to be visible) of this prominence
       vw.itemPos.filter(ip => ip.item.itemType===iType && ip._prominence===prom && ip.yOffset !== null).forEach(ip => {
@@ -802,7 +802,7 @@ function positionLabelsForVw(vw){
   const vp = getCanvasViewport();
 
   // find a place for each item, if possible - most important first
-  for (let prom = DRAW.MAX_SIGNIFICANCE; prom > 0; prom--) {
+  for (let prom = DRAW.MAX_PROMINENCE; prom > 0; prom--) {
     
     // process each item of this prominence
     newItemPosArray.filter(ip => ip._prominence === prom).forEach(ip => {
