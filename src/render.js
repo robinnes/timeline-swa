@@ -29,6 +29,11 @@ export function zoomSpec(ip) {
   };
 }
 
+function minProminence() {
+  // return the minimum prominence for an item to display at all (fade>0)
+
+}
+
 export function isMouseOver(left, right, top, bottom) {
   return (appState.mouseX >= left && appState.mouseX <= right && appState.mouseY >= top && appState.mouseY <= bottom);
 }
@@ -170,8 +175,7 @@ function drawAddItemButton(vw) {
   const distance = 30;
   const width = 120;
   const height = 30;
-  const vp = getCanvasViewport();
-  const left = vp.left + (vp.width / 2) - (width / 2);
+  const left = appState.canvasViewport.left + (appState.canvasViewport.width / 2) - (width / 2);
   const right = left + width;
   const top = vw.yPos + distance;
   const bottom = top + height;
@@ -201,7 +205,7 @@ function drawAddItemButton(vw) {
 }
 
 function drawDateHandles(itemPos) {
-  const y = itemPos.yPos;
+  const y = itemPos.view.yPos;
   const item = itemPos.item;
   const color = 'rgba(200,200,200,1)';
   const lineWidth = 2;
@@ -325,7 +329,7 @@ function positionTimelineLabel(vw) {
   const labelWidth = labelForVw(vw).labelWidth;
   const top = vw.yPos - DRAW.LABEL_LINE_HEIGHT - DRAW.EDGE_GAP;
   const bottom = vw.yPos;
-  const left = getCanvasViewport().left;
+  const left = appState.canvasViewport.left;
   const right = Math.round(left + labelWidth + DRAW.EDGE_GAP*2);
   const height = DRAW.LABEL_LINE_HEIGHT + DRAW.EDGE_GAP;
 
@@ -484,16 +488,15 @@ function getLabelPosition(ip, y) {
   // return coordinates of label for itemPos ip
   const i = ip.item;
   const x = Util.timeToPx(i._date);
-  const vp = getCanvasViewport();
 
   if (ip.yOffset > 0) {
     // bubble above y
     
     let bubbleZoomFactor = 1;
-    if ("newYOffset" in ip) {
-      if (ip.newYOffset === 0 || ip.origYOffset === 0) {
-        bubbleZoomFactor =  (ip.yOffset / Math.abs(ip.newYOffset - ip.origYOffset));
-        if (bubbleZoomFactor > 1) bubbleZoomFactor = 1; //console.log({bubbleZoomFactor});
+    if ("animate" in ip) {
+      if (ip.animate.newYOffset === 0 || ip.animate.origYOffset === 0) {
+        bubbleZoomFactor =  (ip.yOffset / Math.abs(ip.animate.newYOffset - ip.animate.origYOffset));
+        if (bubbleZoomFactor > 1) bubbleZoomFactor = 1;
       }
     }
 
@@ -521,8 +524,8 @@ function getLabelPosition(ip, y) {
     if ((left + width) > (xTo - DRAW.EDGE_GAP)) left = xTo - width - DRAW.EDGE_GAP;
   
     // keep on the screen as much as possible
-    if (left < vp.left + DRAW.EDGE_GAP) {
-      left = vp.left + DRAW.EDGE_GAP;
+    if (left < appState.canvasViewport.left + DRAW.EDGE_GAP) {
+      left = appState.canvasViewport.left + DRAW.EDGE_GAP;
       if ((left + width + DRAW.EDGE_GAP) > xTo) left = xTo - DRAW.EDGE_GAP - width;
     }
     if ((left + width + DRAW.EDGE_GAP) > w) {
@@ -540,7 +543,7 @@ function getLabelPosition(ip, y) {
 
 function drawLabelAbove(ip, highlight) {
   const i = ip.item;
-  const y = ip.yPos;
+  const y = ip.view.yPos;
   const p = getLabelPosition(ip, y);
   const spec = zoomSpec(ip);
   const lineTop = y - (spec.size/2);
@@ -561,7 +564,7 @@ function drawLabelAbove(ip, highlight) {
 
 function drawLabelBelow(ip, highlight) {
   const i = ip.item;
-  const y = ip.yPos;
+  const y = ip.view.yPos;
   const p = getLabelPosition(ip, y);
   const spec = zoomSpec(ip);
   let zoomFade = spec.fade;
@@ -582,7 +585,7 @@ function drawItemLine(ip, highlight) {
   let xRight = Util.timeToPx(i._tTo);
   let xFadeLeft = Util.timeToPx(i._fLeft);
   let xFadeRight = Util.timeToPx(i._fRight);
-  const y = ip.yPos;
+  const y = ip.view.yPos;
   const spec = zoomSpec(ip);
   const height = Math.round(spec.size);
   const fade = spec.fade;
@@ -592,7 +595,6 @@ function drawItemLine(ip, highlight) {
   const cl = i.colorLeft ?? "black";
   const cr = i.colorRight ?? "black";
   const color = colorTrunc(colorRGB.get(c));
-  
   // if edge color is black, use (middle) color and apply fade effect below
   const colorLeft = (cl === "black") ? color : colorTrunc(colorMix(colorRGB.get(cl), colorRGB.get(c)));
   const colorRight = (cr === "black") ? color : colorTrunc(colorMix(colorRGB.get(cr), colorRGB.get(c)));
@@ -682,9 +684,8 @@ function drawItemLine(ip, highlight) {
 function registerItems(vw) {
 
   // add each visible line/dot/label to the screenElements array and identify which the mouse is over (if any)
-  const vp = getCanvasViewport();
-  const rangeLeft = vp.left - DRAW.MAX_LABEL_WIDTH / 2;
-  const rangeRight = vp.right + DRAW.MAX_LABEL_WIDTH / 2;
+  const rangeLeft = appState.canvasViewport.left - DRAW.MAX_LABEL_WIDTH / 2;
+  const rangeRight = appState.canvasViewport.right + DRAW.MAX_LABEL_WIDTH / 2;
   const y = vw.yPos;
 
   // process 'period' items then 'event' items
@@ -692,19 +693,19 @@ function registerItems(vw) {
 
     // iterate through items, highest prominence first to check the lowest ones for mouseover last
     for (let prom = DRAW.MAX_PROMINENCE; prom > 0; prom--) {
-      
+
       // process each item (determined to be visible) of this prominence
-      vw.itemPos.filter(ip => ip.item.itemType===iType && ip._prominence===prom && ip.yOffset !== null).forEach(ip => {
-        const i = ip.item;
+      vw.itemPos.filter(ip => ip.item.itemType===iType && ip._prominence===prom).forEach(ip => {
         const spec = zoomSpec(ip);
-        const height = spec.size;
-        const x = Util.timeToPx(i._date);
+        //if (ip.yOffset === 0) return;
+        const i = ip.item;
         let left = Math.round(Util.timeToPx(i._tFrom));
         let right = Math.round(Util.timeToPx(i._tTo));
+        if ((right < rangeLeft) || (left > rangeRight)) return;  // off-screen (horizontally)
+        const height = spec.size;
+        const x = Util.timeToPx(i._date);
         let top = Math.round(y - height / 2);
         let bottom = Math.round(y + height / 2);
-
-        if ((right < rangeLeft) || (left > rangeRight)) return;  // off-screen (horizontally)
         
         // accommodate very small dots by expanding hit area
         if (i.itemType==='event') {
@@ -781,13 +782,13 @@ export function drawItems() {
       // if selected item displays to small for a label then show hover
       const sel = vw.itemPos.find((ip) => ip.item===appState.selected.item);
       if (sel?.yOffset===0)
-        drawLabelHover(sel, Util.timeToPx(sel.item._date), sel.yPos);
+        drawLabelHover(sel, Util.timeToPx(sel.item._date), sel.view.yPos);
     }
   }
 
   // draw hover bubble over dot too small for above label
   const h = appState.highlighted.itemPos;
-  if (h?.yOffset===0) drawLabelHover(h, Util.timeToPx(h.item._date), h.yPos);
+  if (h?.yOffset===0) drawLabelHover(h, Util.timeToPx(h.item._date), h.view.yPos);
 
   // change pointer
   setPointerCursor();
@@ -795,90 +796,140 @@ export function drawItems() {
 
 
 /***************************** Positioning timelines and items *****************************/
-
 function positionLabelsForVw(vw){
-  const ceiling = (vw.ceiling * -1) + 52;
+  const ceiling = (vw.ceiling * -1) + DRAW.BUBBLE_HEADROOM;
   const newItemPosArray = filteredItemsForView(vw);
-  const vp = getCanvasViewport();
+  
+  // Map for keeping track of already-placed bubbles
+  const buckets = new Map();
+  const bucketWidth = 128;
+  
+  // Preserve original collision-checking order
+  const itemOrder = new Map();
+  for (let idx = 0; idx < newItemPosArray.length; idx++) {
+    itemOrder.set(newItemPosArray[idx], idx);
+  }
 
   // find a place for each item, if possible - most important first
   for (let prom = DRAW.MAX_PROMINENCE; prom > 0; prom--) {
     
     // process each item of this prominence
-    newItemPosArray.filter(ip => ip._prominence === prom).forEach(ip => {
-      const i = ip.item;
-      const spec = zoomSpec(ip);
+    newItemPosArray.filter(newIP => newIP._prominence === prom).forEach(newIP => {
+      const item = newIP.item;
+      const spec = zoomSpec(newIP);
 
-      if (spec.fade===0 && !(i===appState.selected.item)) return; // too small to display (except selected item)
-      if (!spec.displayLabel) { ip.yOffset = 0; return; }   // don't position if...
-
-      // can we place label below? (will display wide enough)
-      if (i.itemType==='period') {
-        const lineWidth = (Util.timeToPx(i._tTo) - Util.timeToPx(i._tFrom));
-        if (i._labelWidth + DRAW.EDGE_GAP*2 < lineWidth) { ip.yOffset = -1; return; }
+      if (item != appState.selected.item) {
+        if (spec.fade===0) return; // too small to display (except selected item)
+        if (!spec.displayLabel) { newIP.yOffset = 0; return; }   // don't position if...
       }
 
-      const x = Util.timeToPx(i._date);
-      const left = x - i._parsedWidth/2 - DRAW.EDGE_GAP
-      const right = x + i._parsedWidth/2 + DRAW.EDGE_GAP;
-      const height = Math.ceil(i._parsedRows * DRAW.LABEL_LINE_HEIGHT) + DRAW.EDGE_GAP;
+      // can we place label below? (will display wide enough)
+      if (item.itemType==='period') {
+        const lineWidth = (item._tTo - item._tFrom) / appState.msPerPx;
+        if (item._labelWidth + DRAW.EDGE_GAP*2 < lineWidth) { newIP.yOffset = -1; return; }
+      }
+
+      // establish position attributes of the bubble to be placed
+      const x = Util.timeToPx(item._date);
+      const left = x - item._parsedWidth/2 - DRAW.EDGE_GAP
+      const right = x + item._parsedWidth/2 + DRAW.EDGE_GAP;
+      const height = Math.ceil(item._parsedRows * DRAW.LABEL_LINE_HEIGHT) + DRAW.EDGE_GAP;
       let bot = 0;
       let top = bot - height;
       let open = false;
 
+      // already placed bubbles are in the 'buckets' map; identify overlapping bubbles into 'placedNearby'
+      const firstBucket = Math.floor(left / bucketWidth);
+      const lastBucket = Math.floor(right / bucketWidth);
+      const placedNearby = [];
+
+      for (let b = firstBucket; b <= lastBucket; b++) {
+        const bucket = buckets.get(b);
+        if (!bucket) continue;
+
+        for (const ip of bucket) {
+          // Only process this bubble in the first shared bucket
+          if (b !== Math.max(firstBucket, ip._firstBucket))
+            continue;
+
+          if (ip.item !== item &&
+              ip._left < right &&
+              ip._right > left) {
+            placedNearby.push(ip);
+          }
+        }
+      }
+
+      placedNearby.sort((a, b) =>
+        itemOrder.get(a) - itemOrder.get(b)
+      );
+
       scanUpwardLoop:
       while (top > ceiling && !open) {
         // Check each already placed item (item) for overlap...
-        for (const itemPos of newItemPosArray) {
-          const item = itemPos.item;
-          if (item === i) continue; // self
-          if (!itemPos.yOffset || itemPos.yOffset === -1) continue; // not placed yet
-
+        for (const placed of placedNearby) {
           // if item's bubble overlaps i's then move up and try again
-          if (itemPos._left < right && itemPos._right > left && itemPos._top < bot && itemPos._bot > top) { bot = itemPos._top - DRAW.EDGE_GAP; top = bot - height; continue scanUpwardLoop;}
-
-          if (!DRAW.ALLOW_BUBBLE_OVERLAP) {
-            // if item's bubble is over i's stem (x) then can't display
-            if (itemPos._left < x && itemPos._right > x) { ip.yOffset = 0; break scanUpwardLoop; }  // allow overlap
-
-            // if i's bubble would overlap item's stem then move up and try again
-            if (itemPos._bot < top && item._x > left && item._x < right) { bot = itemPos._top - DRAW.EDGE_GAP; top = bot - height; continue scanUpwardLoop;}  // allow overlap
+          if (placed._top < bot && placed._bot > top) {
+            bot = placed._top - DRAW.EDGE_GAP;
+            top = bot - height; 
+            continue scanUpwardLoop;
           }
         }
         open = true;
       }
       // place this item - record all position vars instead of calculating each time
       if (open) {
-        ip.yOffset = 0 - top;
-        ip._x = x;
-        ip._left = left;
-        ip._right = right;
-        ip._top = top;
-        ip._bot = bot;
+        newIP.yOffset = 0 - top;
+        newIP._x = x;
+        newIP._left = left;
+        newIP._right = right;
+        newIP._top = top;
+        newIP._bot = bot;
+        newIP._firstBucket = firstBucket;
+
+        // Register the bubble in each bucket it occupies
+        for (let b = firstBucket; b <= lastBucket; b++) {
+          let bucket = buckets.get(b);
+
+          if (!bucket) {
+            bucket = [];
+            buckets.set(b, bucket);
+          }
+
+          bucket.push(newIP);
+        }
+
       } else {
-        ip.yOffset = 0;
+        newIP.yOffset = 0;
       }
     });
   }
 
+  // prepare map to quickly associate existing array with the new one
+  const origItemPosMap = new Map();
+  for (const ip of vw.itemPos) {
+    origItemPosMap.set(ip.item, ip);
+  }
+
   // reconcile newItemPosArray with existing vw.itemPos
   for (const newIP of newItemPosArray) {
-    if (newIP._right < vp.left || newIP._left > vp.right) continue;  // no need to animate off the screen
-    if (newIP.yOffset === -1 || newIP.yOffset === null) continue;
-    const origIP = vw.itemPos.find((ip) => ip.item === newIP.item);
-    if (origIP) {
-      if (newIP.yOffset != origIP.yOffset) {  // need to reposition
-        if ("newYOffset" in origIP) {  // is currently being repositioned already
-          newIP.origYOffset = newIP.yOffset===origIP.newYOffset ? origIP.origYOffset : origIP.newYOffset;
-        } else {
-          newIP.origYOffset = origIP.yOffset;
-        }
-        newIP.newYOffset = newIP.yOffset;
-        newIP.yOffset = origIP.yOffset;
-        if (!appState.zoom.isZooming) appState.zoom.isZooming = true;
+    if (newIP._right < appState.canvasViewport.left || newIP._left > appState.canvasViewport.right) continue;  // no need to animate off the screen
+    if (newIP.yOffset === null) continue;
+    const origIP = origItemPosMap.get(newIP.item);
+    if (!origIP) continue; 
+    if (newIP.yOffset != origIP.yOffset) {  // need to reposition
+      let origYOffset;
+      if ("animate" in origIP) {  // is currently being repositioned already
+        origYOffset = newIP.yOffset===origIP.animate.newYOffset ? origIP.animate.origYOffset : origIP.animate.newYOffset;
+      } else {
+        origYOffset = origIP.yOffset;
       }
+      newIP.animate = {origYOffset:origYOffset, newYOffset:newIP.yOffset};
+      newIP.yOffset = origIP.yOffset;
+      if (!appState.zoom.isZooming) appState.zoom.isZooming = true;
     }
   };
+
   vw.itemPos = newItemPosArray;
 }
 

@@ -1,4 +1,4 @@
-import {TIME, TOUCH, ZOOM} from './constants.js';
+import {TIME, TOUCH, ZOOM, DRAW} from './constants.js';
 import * as Util from './util.js';
 import {drawTicks, tickSpec, getTickSpec, startOfTick} from './ticks.js';
 import {positionViews, positionLabels, drawItems, isMouseOver, drawEnvAlert, drawAboutFooter} from './render.js';
@@ -81,7 +81,7 @@ export function getCanvasViewport() {
     ? Math.max(0, sidebarEl.getBoundingClientRect().right)
     : 0;
 
-  return {
+  appState.canvasViewport = {
     left: sidebarRight,
     top: 0,
     width: window.innerWidth - sidebarRight,
@@ -89,6 +89,8 @@ export function getCanvasViewport() {
     right: window.innerWidth,
     bottom: window.innerHeight
   };
+
+  return appState.canvasViewport;
 }
 
 export function getCanvasMidX() {
@@ -124,6 +126,8 @@ export function setPointerCursor() {
 
 export function draw(reposition){
   try {
+    getCanvasViewport();  // establish canvas viewport once
+
     let start1, elapsed1;
     if (reposition) {
       start1 = performance.now();
@@ -138,16 +142,15 @@ export function draw(reposition){
     drawEnvAlert();
     drawTicks();
 
-    const start2 = performance.now();
+    const start3 = performance.now();
     drawItems();
-    const elapsed2 = performance.now() - start2;
+    const elapsed3 = performance.now() - start3;
 
     if (reposition) {
-      //console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms    drawItems(): ${elapsed2.toFixed(3)} ms`);
+      console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms   drawItems(): ${elapsed3.toFixed(3)} ms`);
     }
 
     drawAboutFooter();
-
 
   } catch (err) {
     //debugAppendText(err.stack);
@@ -258,15 +261,14 @@ function zoom(dt) {
   let bZoomComplete = true;  // bubble zooming, of course
   for (const vw of appState.views) {
     for (const ip of vw.itemPos) {
-      if ("newYOffset" in ip) {
+      if ("animate" in ip) {
         bZoomComplete = false;
-        const dOffset = ip.newYOffset - ip.yOffset;
+        const dOffset = ip.animate.newYOffset - ip.yOffset;
         const adjust = dOffset * Math.min(dt * TIME.ANIMATION_SPEED, 1);
         ip.yOffset += adjust;
-        if (Math.abs(ip.newYOffset - ip.yOffset) <= 1) {
-          ip.yOffset = ip.newYOffset;
-          delete ip.newYOffset;
-          delete ip.origYOffset;
+        if (Math.abs(ip.animate.newYOffset - ip.yOffset) <= 1) {
+          ip.yOffset = ip.animate.newYOffset;
+          delete ip.animate;
         }
       }
     }
@@ -518,8 +520,7 @@ function documentKeyDown(ev) {
 function mouseZoom(x, factor) {
   const tAtMouse = Util.pxToTime(x);
   const newMsPerPx = appState.msPerPx * factor;
-  const vp = getCanvasViewport();
-
+  
   if (appState.zoom.newOffset) {  // if zooming (to a new offset) then just flash to it first
     appState.offsetMs = appState.zoom.newOffset;
     endZoom();
@@ -529,7 +530,7 @@ function mouseZoom(x, factor) {
   appState.msPerPx = Math.max(TIME.MIN_MS_PER_PX, Math.min(TIME.MAX_MS_PER_PX, newMsPerPx));
 
   // keep the date under the mouse fixed
-  appState.offsetMs = tAtMouse - TIME.EPOCH - ((x - vp.left) * appState.msPerPx);
+  appState.offsetMs = tAtMouse - TIME.EPOCH - ((x - appState.canvasViewport.left) * appState.msPerPx);
 
   draw(true);
 }
@@ -572,19 +573,19 @@ function identifyPreviousItem(view, e) {
 /* ------------------- Zoom -------------------- */
 
 function positionForItem(i) {
-  const vp = getCanvasViewport();
+  //const vp = getCanvasViewport();
   const width = i._tTo - i._tFrom;
     
   if (i.itemType==='period') {
     return {
       offsetMs: (i._tFrom - (width / 10)) - TIME.EPOCH,
-      msPerPx: width / (vp.width / 1.2)
+      msPerPx: width / (appState.canvasViewport.width / 1.2)
     };
   }
   const zoomMaster = ZOOM.EVENT_MASTER[i.prominence-1];
   const msPerPx = Math.pow(10, zoomMaster.threshold);  // select zoom level based on item prominence
   return {
-    offsetMs: i._tFrom - (vp.width * msPerPx) / 2  - TIME.EPOCH,
+    offsetMs: i._tFrom - (appState.canvasViewport.width * msPerPx) / 2  - TIME.EPOCH,
     msPerPx: msPerPx
   };
 }
@@ -593,12 +594,11 @@ function positionForView(vw) {
   if (!vw.tFrom || !vw.tTo) 
     return { offsetMs: appState.offsetMs, msPerPx: appState.msPerPx };
 
-  const vp = getCanvasViewport();
   const width = vw.tTo - vw.tFrom;
 
   return {
     offsetMs: (vw.tFrom - (width / 10)) - TIME.EPOCH,
-    msPerPx: width / (vp.width / 1.2)
+    msPerPx: width / (appState.canvasViewport.width / 1.2)
   };
 }
 
@@ -615,10 +615,9 @@ function zoomToItem(i, zoom) {
     };
 
   } else {
-    const vp = getCanvasViewport();  // need for canvas width
     //const ts = i.dateSpecification==='point' ? i._date : i._tFrom;  // center on timestamp: center of point or left side of range
     const ts = i._date;  // center on timestamp: center of point or center of range
-    const newOffset = ts - (appState.msPerPx * (vp.width/2)) - TIME.EPOCH;  // center on canvas
+    const newOffset = ts - (appState.msPerPx * (appState.canvasViewport.width/2)) - TIME.EPOCH;  // center on canvas
 
     appState.zoom = {
       isZooming:true, 
@@ -638,11 +637,10 @@ export function centerOnView(view) {
 }
 
 function zoomToTick(t, t2) {
-  const vp = getCanvasViewport();
   const tNext = (t2 === undefined) ? appState.fixedPanMode.step(t, 1) : t2;
   const width = tNext - t;
   const newOffsetMs = (t - (width / 10)) - TIME.EPOCH;
-  const newMsPerPx = width / (vp.width / 1.2);
+  const newMsPerPx = width / (appState.canvasViewport.width / 1.2);
 
   appState.zoom = {
     isZooming: true,
