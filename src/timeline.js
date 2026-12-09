@@ -272,10 +272,10 @@ export function filteredItemsForView(vw) {
     if ((!tagFilter && i.include) || i.tagIds.includes(tagFilter)) {
       itemPos.push({
         item: i,
+        view: vw,
         _prominence: (tagFilter
           ? i.tagProminence?.[tagFilter] ?? i.prominence
           : i.prominence),
-        yPos: vw.yPos,
         yOffset: null
       })
     }

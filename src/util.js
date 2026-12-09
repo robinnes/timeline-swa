@@ -4,13 +4,11 @@ import {appState, getCanvasViewport, timelineCache, draw} from './canvas.js';
 // --- Helper functions
 
 export const pxToTime = x => {
-  const vp = getCanvasViewport();
-  return TIME.EPOCH + appState.offsetMs + ((x - vp.left) * appState.msPerPx);
+  return TIME.EPOCH + appState.offsetMs + ((x - appState.canvasViewport.left) * appState.msPerPx);
 };
 
 export const timeToPx = t => {
-  const vp = getCanvasViewport();
-  return vp.left + ((t - TIME.EPOCH - appState.offsetMs) / appState.msPerPx);
+  return appState.canvasViewport.left + ((t - TIME.EPOCH - appState.offsetMs) / appState.msPerPx);
 };
 
 export function showGlobalBusyCursor() {
@@ -88,6 +86,7 @@ export function debugVars() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
+  /*
   const spec = getTickSpec();
   display('', '');
   display('', '');
@@ -95,7 +94,6 @@ export function debugVars() {
   display('cornerLabel', spec.cornerLabel);
   display('majorLabel', spec.majorLabel);
   
-  /*
   const tl = timelineCache.values().next().value;  // the first timeline in the cache
   const i = tl?.items[0];
   if (!i) return;
@@ -114,9 +112,8 @@ export function debugVars() {
   display('_fLeft', fmtDate(i._fLeft));
   display('_fRight', fmtDate(i._fRight));
   display('_tTo', fmtDate(i._tTo));
-  */
+  
 
-  /*
   const tl = timelineCache.values().next().value;
   const i = tl?.items[0];
   if (!i) return;
@@ -132,6 +129,17 @@ export function debugVars() {
   display('fade', round(spec.fade));
   display('displayLabel', spec.displayLabel);
   */
+
+  if (appState.views.length === 0) return;
+  const vw = appState.views[0];
+  const ip = vw.itemPos.filter(i => i.item.id === "a40d5721-90ea-40e0-bf96-c5f5127a9519")[0];
+
+  display('', '');
+  display('', '');
+  display('yOffset', ip.yOffset);
+  display('origYOffset', ip.animate?.origYOffset);
+  display('newYOffset', ip.animate?.newYOffset);
+  
 
   ctx.restore();
   

@@ -30,32 +30,10 @@ export const DRAW = {
   THUMB_SIZE: 128,        // size in square pixes of native thumbnail image (54)
   THUMB_LABEL_SIZE: 36,  // size rendered on the canvas
   THUMB_LABEL_ROWS: 2,   // the number of rows in labels needed to accommodate a thumbnail
-  ALLOW_BUBBLE_OVERLAP: true,
-  MIN_VIEW_CEILING: 280  // minimum height above the selected view
+  //ALLOW_BUBBLE_OVERLAP: true,
+  MIN_VIEW_CEILING: 280,  // minimum height above the selected view
+  BUBBLE_HEADROOM: 52   // enforced margin between highest bubble and the line above it
 };
-
-/*
-export const ZOOM = {
-  SIZE_ADJ: 1,  // 3
-  PERSISTENCE: 1.3,
-  FADE_IN: 1.4,  // 0.4
-  FADE_OUT: 2,
-  EVENT_MASTER: [
-    { threshold:6, growth:1.5 },  // 5.5
-    { threshold:7, growth:1.5 },  // 6.5
-    { threshold:8, growth:1.5 },
-    { threshold:9, growth:1.5 },
-    { threshold:10, growth:1.5 }  // 10.5
-  ],
-  PERIOD_MASTER: [
-    { threshold:6.5, growth:6.5 },
-    { threshold:7.5, growth:7.5 },  // 7, 7
-    { threshold:8.5, growth:8.5 },  // 8.5, 9
-    { threshold:9.5, growth:9.5 },  // 10, 11
-    { threshold:10.5, growth:10.5 }
-  ]
-}
-*/
 
 export const ZOOM = {
   SIZE_ADJ: 1,  // 3

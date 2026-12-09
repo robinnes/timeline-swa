@@ -1,7 +1,7 @@
 import * as Util from './util.js';
 import * as Calendar from './calendar.js';
 import {DRAW, TICK} from './constants.js';
-import {appState, ctx, screenElements, getCanvasViewport} from './canvas.js';
+import {appState, ctx, screenElements} from './canvas.js';
 import {isMouseOver} from './render.js';
 
 
@@ -188,8 +188,7 @@ function drawTickLabel(text, left, width, fade, t, mode) {
 }
 
 function drawTickLine(x, width, style) {
-  const vp = getCanvasViewport();
-  const h = vp.height;
+  const h = appState.canvasViewport.height;
   const adjX = Math.round(x) + 0.5;
 
   ctx.save();
@@ -207,7 +206,7 @@ function drawTickLine(x, width, style) {
 
 export function drawTicks() {
   ctx.font = TICK.TICK_FONT;  // need it here for calculating width
-  const vp = getCanvasViewport();
+  const vp = appState.canvasViewport;
   const spec = getTickSpec();
   const majorSpec = tickSpec.get(spec.zoomOut);
   const t0 = Util.pxToTime(vp.left);
