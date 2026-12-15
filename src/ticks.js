@@ -79,7 +79,7 @@ export const tickSpec = new Map([
       majorEvery: 10, 
       msPerTick: 86400000*365, 
       newItemProm: 3,
-      label: [{minWidth:40, text:Calendar.formatYear}],
+      label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYear,
       inclusive: true
     }],
@@ -94,7 +94,7 @@ export const tickSpec = new Map([
       majorEvery: 100,
       msPerTick: 86400000*365*10,
       newItemProm: 3,
-      label: [{minWidth:30, text:Calendar.formatYear}],
+      label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYearCirca,
       inclusive: true
     }],
@@ -109,7 +109,7 @@ export const tickSpec = new Map([
       majorEvery: 1000,
       msPerTick: 86400000*365*100,
       newItemProm: 3,
-      label: [{minWidth:30, text:Calendar.formatYear}],
+      label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYearCirca,
       inclusive: true
     }],

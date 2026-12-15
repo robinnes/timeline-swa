@@ -128,11 +128,8 @@ export function draw(reposition){
   try {
     getCanvasViewport();  // establish canvas viewport once
 
-    let start1, elapsed1;
     if (reposition) {
-      start1 = performance.now();
       positionLabels();
-      elapsed1 = performance.now() - start1;
     }
 
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -142,13 +139,7 @@ export function draw(reposition){
     drawEnvAlert();
     drawTicks();
 
-    const start3 = performance.now();
     drawItems();
-    const elapsed3 = performance.now() - start3;
-
-    if (reposition) {
-      console.log(`positionLabels(): ${elapsed1.toFixed(3)} ms   drawItems(): ${elapsed3.toFixed(3)} ms`);
-    }
 
     drawAboutFooter();
 
