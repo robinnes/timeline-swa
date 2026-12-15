@@ -26,21 +26,35 @@ export function addHours(t, n){return t + n * 1000 * 60 * 60; }
 export function startOfMinute(t){ const d = new Date(t); d.setUTCSeconds(0,0); return d.getTime(); }
 export function addMinutes(t, n){return t + n * 1000 * 60; }
 
-
 export function formatYear(t) { 
-  const d = new Date(t).getUTCFullYear();
-  return d >= 0 ? d.toString() : `${(d*-1).toString()} BC`;
+  const y = new Date(t).getUTCFullYear();
+  if (y >= 0) return y > 0 && y < 1000 ? `${y.toString()} AD` : y.toString();
+  else return `${(y*-1).toString()} BC`;
+}
+
+export function formatYearShort(t) { 
+  const y = new Date(t).getUTCFullYear();
+  return y >= 0 ? y.toString() : `${(y*-1).toString()}`;
 }
 
 export function formatYearCirca(t){ return `c ${formatYear(t)}`; }
-
-export function formatMonthYear(t){ return new Date(t).toLocaleString(undefined,{month:'short', year:'numeric', timeZone:'UTC'}); }
+export function formatMonthYear(t){ return `${formatMonth(t)} ${formatYear(t)}` };
 export function formatMonth(t){ return new Date(t).toLocaleString(undefined,{month:'short', timeZone:'UTC'}); }
 
 export function formatDay(t){ return new Date(t).toLocaleString(undefined,{day:'numeric', timeZone:'UTC'}); }
 export function formatDayFull(t){ return new Date(t).toLocaleString(undefined,{year:'numeric', month:'short', day:'numeric', timeZone:'UTC'}); }
-export function formatWeekday(t){ return new Date(t).toLocaleString('en-GB',{weekday:'short', day:'numeric', timeZone:'UTC'}); }
-export function formatWeekdayFull(t){ return new Date(t).toLocaleString(undefined,{weekday:'short', year:'numeric', month:'short', day:'numeric', timeZone:'UTC'}); }
+
+export function formatWeekday(t) {
+  const y = new Date(t).getUTCFullYear();
+  if (y >= 1500) return new Date(t).toLocaleString('en-GB',{weekday:'short', day:'numeric', timeZone:'UTC'});
+  return formatDay(t);
+}
+
+export function formatWeekdayFull(t) { 
+  const y = new Date(t).getUTCFullYear();
+  if (y >= 1500) return new Date(t).toLocaleString(undefined,{weekday:'short', year:'numeric', month:'short', day:'numeric', timeZone:'UTC'});
+  return new Date(t).toLocaleString(undefined,{day:'numeric', year:'numeric', month:'short', day:'numeric', timeZone:'UTC'});
+}
 
 export function formatHour(t){ return new Date(t).toLocaleString(undefined,{hour:'numeric', timeZone:'UTC'}); }
 
