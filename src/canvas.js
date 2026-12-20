@@ -63,6 +63,11 @@ export const appState = {
     pinchMidT: 0,
     pinchEverOccurred: false
   },
+  relDateMode: {
+    active: false,
+    ts: null,
+    prec: null
+  },
   views:[],
   configuration: null
 }
@@ -339,25 +344,29 @@ function canvasClick(e) {
     } else {
       if (appState.selected.item) {  // there can be a selected item but sidebar not open
         appState.selected.item = null;
-        //draw();
       }
+      if (appState.relDateMode.active) exitRelativeDateMode();
     }
     draw();
     return;
   }
 
   const elem = screenElements[appState.highlighted.idx];
-  if (elem.type === 'tick') {
+  if (elem.type === 'tick' && !appState.relDateMode.active) {
     // enter 'fixed pan mode' where each arrow key press moves a year/month/etc.
     appState.fixedPanMode = tickSpec.get(elem.mode);
     zoomToTick(elem.t);
 
     // if clicked on the highlighted bubble/line/label then open it in the side panel
   } else if (elem.type === 'line' || elem.type === 'bubble' || elem.type === 'label') {
-      appState.selected.item = elem.itemPos.item; // appState.highlighted.itemPos.item;
-      appState.selected.timeline = appState.selected.item._timeline;
-      appState.selected.view = elem.view;
-      openSelectedItem(false);
+      if (e.shiftKey) {
+        enterRelativeDateMode(elem.itemPos.item);
+      } else {
+        appState.selected.item = elem.itemPos.item; // appState.highlighted.itemPos.item;
+        appState.selected.timeline = appState.selected.item._timeline;
+        appState.selected.view = elem.view;
+        openSelectedItem(false);
+      }
       draw(false);
 
   } else if (elem.type === 'view') {
@@ -924,4 +933,17 @@ function addNewItem(viewIdx, keyModifier) {
   tl._dirty = true;
   draw(true);
   openSelectedItem(true);
+}
+
+/* ------------------- Relative date mode -------------------- */
+
+function enterRelativeDateMode(item) {
+  const cd = item.dateSpecification === "point" ? item.date : item.dateFrom;  // compound date
+  appState.relDateMode.ts = cd.ts;
+  appState.relDateMode.prec = cd.prec;
+  appState.relDateMode.active = true;
+}
+
+function exitRelativeDateMode() {
+  appState.relDateMode.active = false;
 }
