@@ -1,6 +1,9 @@
 export const TIME = {
   EPOCH: Date.UTC(2000,0,1),
   MS_PER_DAY: 86400000, // 1000*60*60*24
+  MS_PER_HOUR: 3600000, // 1000*60*60
+  MS_PER_MIN: 60000, // 1000*60
+  MS_SINCE_ZERO: 62167219200000,  // ms between year 0 and our 1/1/1970 based representation
   ZOOM_FACTOR: 1.1,  // zoom speed applied to wheel and incremental panning 1.1
   PAN_FACTOR: 200,  // zoom speed for panning in fixed pan mode (arrow keys)
   MIN_MS_PER_PX: 1000,        // 5 minutes per pixel (very zoomed in) --1000 * 60 * 5
@@ -30,7 +33,6 @@ export const DRAW = {
   THUMB_SIZE: 128,        // size in square pixes of native thumbnail image (54)
   THUMB_LABEL_SIZE: 36,  // size rendered on the canvas
   THUMB_LABEL_ROWS: 2,   // the number of rows in labels needed to accommodate a thumbnail
-  //ALLOW_BUBBLE_OVERLAP: true,
   MIN_VIEW_CEILING: 280,  // minimum height above the selected view
   BUBBLE_HEADROOM: 52   // enforced margin between highest bubble and the line above it
 };
@@ -70,7 +72,8 @@ export const TICK = {
   MIN_WIDTH: 10,  // minimum width of ticks in pixels
   MINOR_LINE_COLOR: 'rgba(255,255,255,0.10)',
   MAJOR_LINE_COLOR: 'rgba(255,255,255,0.25)',
-  NOW_LINE_COLOR: 'rgba(0, 123, 255, 0.7)'
+  NOW_LINE_COLOR: 'rgba(0, 123, 255, 0.7)',
+  REL_DATE_MARKER: "▼"
 };
 
 export const TOUCH = {

@@ -1,6 +1,6 @@
 import * as Util from './util.js';
 import * as Calendar from './calendar.js';
-import {DRAW, TICK} from './constants.js';
+import {DRAW, TICK, TIME} from './constants.js';
 import {appState, ctx, screenElements} from './canvas.js';
 import {isMouseOver} from './render.js';
 
@@ -18,7 +18,6 @@ export const tickSpec = new Map([
       cornerLabel: Calendar.formatMinuteWeekday, 
       majorEvery: 60, 
       msPerTick: 1000*60, 
-      newItemProm: 1,
       label: [{minWidth:20, text:Calendar.formatMinute}],
       panelLabel: Calendar.formatMinuteFull,
       inclusive: false
@@ -33,7 +32,6 @@ export const tickSpec = new Map([
       cornerLabel: Calendar.formatWeekdayFull, 
       majorEvery: 24, 
       msPerTick: 1000*60*60, 
-      newItemProm: 1,
       label: [{minWidth:30, text:Calendar.formatHour}],
       panelLabel: Calendar.formatMinuteFull,
       inclusive: false
@@ -48,7 +46,6 @@ export const tickSpec = new Map([
       cornerLabel: Calendar.formatMonthYear,
       majorEvery: 30,
       msPerTick: 86400000,
-      newItemProm: 1,
       label: [{minWidth:60, text:Calendar.formatWeekday}, {minWidth:20, text:Calendar.formatDay}],
       panelLabel: Calendar.formatDayFull,
       inclusive: true
@@ -63,7 +60,6 @@ export const tickSpec = new Map([
       cornerLabel: Calendar.formatYear,
       majorEvery: 12,
       msPerTick: 86400000*30,
-      newItemProm: 2,
       label: [{minWidth:30, text:Calendar.formatMonth}],
       panelLabel: Calendar.formatMonthYear,
       inclusive: true
@@ -78,7 +74,6 @@ export const tickSpec = new Map([
       cornerLabel: null, 
       majorEvery: 10, 
       msPerTick: 86400000*365, 
-      newItemProm: 3,
       label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYear,
       inclusive: true
@@ -93,7 +88,6 @@ export const tickSpec = new Map([
       cornerLabel: null,
       majorEvery: 100,
       msPerTick: 86400000*365*10,
-      newItemProm: 3,
       label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYearCirca,
       inclusive: true
@@ -108,7 +102,6 @@ export const tickSpec = new Map([
       cornerLabel: null,
       majorEvery: 1000,
       msPerTick: 86400000*365*100,
-      newItemProm: 3,
       label: [{minWidth:60, text:Calendar.formatYear}, {minWidth:30, text:Calendar.formatYearShort}],
       panelLabel: Calendar.formatYearCirca,
       inclusive: true
@@ -123,10 +116,52 @@ export const tickSpec = new Map([
       cornerLabel: null,
       majorEvery: 10000,
       msPerTick: 86400000*365*1000,
-      newItemProm: 3,
       label: [{minWidth:30, text:Calendar.formatYear}],
       panelLabel: Calendar.formatYearCirca,
       inclusive: true
+    }]
+]);
+
+export const tickSpecRelative = new Map([
+  ['minute', { 
+      label: [{minWidth:60, text:Calendar.formatRelMinuteAbbr}, {minWidth:20, text:Calendar.formatRelMinuteNum}],
+      majorLabel: Calendar.formatRelHourAbbr, 
+      cornerLabel: Calendar.formatRelHourDayMonthYear
+      }],
+  ['hour', {
+      label: [{minWidth:60, text:Calendar.formatRelHourAbbr}, {minWidth:20, text:Calendar.formatRelHourNum}],
+      majorLabel: Calendar.formatRelDayAbbr, 
+      cornerLabel: Calendar.formatRelDayMonthYear
+      }],
+  ['day', {
+      label: [{minWidth:60, text:Calendar.formatRelDayAbbr}, {minWidth:20, text:Calendar.formatRelDayNum}],
+      majorLabel: Calendar.formatRelMonthAbbr,
+      cornerLabel: Calendar.formatRelMonthYear
+      }],
+  ['month', {
+      label: [{minWidth:60, text:Calendar.formatRelMonthAbbr}, {minWidth:20, text:Calendar.formatRelMonthNum}],
+      majorLabel: Calendar.formatRelYearAbbr,
+      cornerLabel: Calendar.formatRelYearAbbr
+    }],
+  ['year', {
+      label: [{minWidth:60, text:Calendar.formatRelYearAbbr}, {minWidth:25, text:Calendar.formatRelYearNum}],
+      majorLabel: Calendar.formatRelYearAbbr, 
+      cornerLabel: null
+    }],
+  ['decade', {
+      label: [{minWidth:65, text:Calendar.formatRelYearAbbr}, {minWidth:30, text:Calendar.formatRelYearNum}],
+      majorLabel: Calendar.formatRelYearAbbr,
+      cornerLabel: null
+    }],
+  ['century', {
+      label: [{minWidth:65, text:Calendar.formatRelYearAbbr}, {minWidth:40, text:Calendar.formatRelYearNum}],
+      majorLabel: Calendar.formatRelYearAbbr,
+      cornerLabel: null
+    }],
+  ['millenium', {
+      //label: [{minWidth:30, text:Calendar.formatRelYearNum}],
+      majorLabel: Calendar.formatRelYearAbbr,
+      cornerLabel: null
     }]
 ]);
 
@@ -206,23 +241,42 @@ function drawTickLine(x, width, style) {
 
 export function drawTicks() {
   ctx.font = TICK.TICK_FONT;  // need it here for calculating width
-  const vp = appState.canvasViewport;
+  const vpLeft = appState.canvasViewport.left;
+  const vpRight = appState.canvasViewport.right;
+  const relMode = appState.relDateMode.active;  // relative mode: ticks relative to an item
+
   const spec = getTickSpec();
+  const labelSpec = relMode ? tickSpecRelative.get(spec.mode) : spec;
+
   const majorSpec = tickSpec.get(spec.zoomOut);
-  const t0 = Util.pxToTime(vp.left);
-  const t1 = Util.pxToTime(vp.right);
+  let t0 = Util.pxToTime(vpLeft);
+  let t1 = Util.pxToTime(vpRight);
+
   const tickWidth = spec.msPerTick / appState.msPerPx;
+
   let t = spec.start(t0);
   let majorT = majorSpec.start(t0);
-  
+
+  if (relMode) {  // situate base ticks according to the relative date
+    t = locateBaseRelTimestamp(appState.relDateMode.ts, t0, spec);
+    majorT = locateBaseRelTimestamp(appState.relDateMode.ts, t0, majorSpec);
+  }
+
   let cornerLabel = {};  // the static "major" tick label in the upper-left corner
   let pushLabel = {};  // the "major" tick label pushing the previous one off the canvas
   let uberLabel = {};  // the next "major" tick label which is also major to its own spec
   let pushing = false;
   
-  if (spec.cornerLabel) {
-    cornerLabel.x = vp.left + DRAW.EDGE_GAP;
-    cornerLabel.text = spec.cornerLabel(majorT);
+  // determine whether to present a "corner label"
+  let corner = (labelSpec.cornerLabel != null);  // if the spec provides a "cornerLabel" function
+  if (corner && relMode) {
+    if (majorT < appState.relDateMode.ts) corner = false;  // if "relative mode" and left of relBase then No
+  }
+
+  if (corner) {
+    cornerLabel.x = vpLeft + DRAW.EDGE_GAP;
+    cornerLabel.text = labelSpec.cornerLabel(majorT);
+    if (cornerLabel.text === TICK.REL_DATE_MARKER) cornerLabel.text = "";  // a hack to prevent the relative mode icon
     cornerLabel.width = ctx.measureText(cornerLabel.text).width;
 
     let majorLabel = {}; // the next "major" tick label
@@ -232,14 +286,14 @@ export function drawTicks() {
     // Determine whether a major tick is close to the corner label
     const push_threshold = (cornerLabel.width * 2) + TICK.PADDING;
 
-    if (majorLabel.x < vp.left + push_threshold) { 
-      cornerLabel.x -= (vp.left + push_threshold - majorLabel.x); // push left if major tick is close
+    if (majorLabel.x < vpLeft + push_threshold) { 
+      cornerLabel.x -= (vpLeft + push_threshold - majorLabel.x); // push left if major tick is close
       pushing = true;
 
       pushLabel.t = majorLabel.t;
-      pushLabel.text = spec.cornerLabel(pushLabel.t);
+      pushLabel.text = labelSpec.cornerLabel(pushLabel.t);
       pushLabel.width = ctx.measureText(pushLabel.text).width;
-      pushLabel.x = Math.max(majorLabel.x, vp.left + DRAW.EDGE_GAP + (pushLabel.width / 2));
+      pushLabel.x = Math.max(majorLabel.x, vpLeft + DRAW.EDGE_GAP + (pushLabel.width / 2));
     }
     cornerLabel.t = majorT;
 
@@ -249,8 +303,9 @@ export function drawTicks() {
     // identify the next major tick's parent tick
     const uberSpec = tickSpec.get(majorSpec.zoomOut);
     uberLabel.t = uberSpec.start(t0);
+    if (relMode) uberLabel.t = locateBaseRelTimestamp(appState.relDateMode.ts, t0, uberSpec);
     uberLabel.t = uberSpec.step(uberLabel.t, 1);
-    uberLabel.text = spec.cornerLabel(uberLabel.t);
+    uberLabel.text = labelSpec.cornerLabel(uberLabel.t);
     uberLabel.width = ctx.measureText(uberLabel.text).width;
     uberLabel.x = Util.timeToPx(uberLabel.t);
   }
@@ -260,7 +315,7 @@ export function drawTicks() {
   for (let i=0; i<10000; i++){
     if (t > t1 + 2 * tickWidth) break;
 
-    const x = Util.timeToPx(t);
+    const x = Util.timeToPx(t); // Math.round + 0.5
     
     // major = whether this is a "major" tick (1st of month, Jan 1, decade start, etc)
     const major = (t === majorT);
@@ -271,18 +326,18 @@ export function drawTicks() {
 
     // determine format of tick label
     let label = null;
-    let minWidth = spec.label[spec.label.length - 1].minWidth;  // smallest minWidth for the spec
+    let minWidth = labelSpec.label[labelSpec.label.length - 1].minWidth;  // smallest minWidth for the spec
     if (pushing && t === pushLabel.t) {
       label = pushLabel.text;
     } else if (t === uberLabel.t) {
       label = uberLabel.text;
     } else if (major) {
-      label = spec.majorLabel(t);
+      label = labelSpec.majorLabel(t);
     } else {
       // iterate spec.label array
-      for (let i=0; i<spec.label.length; i++) {
-        if (tickWidth >= spec.label[i].minWidth) {
-          label = spec.label[i].text(t);
+      for (let i=0; i<labelSpec.label.length; i++) {
+        if (tickWidth >= labelSpec.label[i].minWidth) {
+          label = labelSpec.label[i].text(t);
           break;
         }
       }
@@ -319,44 +374,107 @@ export function drawTicks() {
     if (nextMajorT <= t) majorT = nextMajorT;
   }
 
+  //debugVars();
+
   // Current date/time blue line
   const nowX = Util.timeToPx(Calendar.timeZoneNow());
-  if (nowX >= 0 && nowX <= vp.right) {
+  if (nowX >= 0 && nowX <= vpRight) {
     drawTickLine(nowX, 2, TICK.NOW_LINE_COLOR);
   }
-//debugVars();
 }
+
+function locateBaseRelTimestamp(relBaseT, leftT, spec) {
+  // In relative date mode, identify the timestamp to the left of the visible area
+  // from which to begin drawing ticks; it must be calculated relative to the "base" timestamp.
+
+  if (spec.mode === "day") {
+    return relBaseT - Math.ceil((relBaseT - leftT) / TIME.MS_PER_DAY) * TIME.MS_PER_DAY;
+  }
+
+  if (spec.mode === "hour") {
+    return relBaseT - Math.ceil((relBaseT - leftT) / TIME.MS_PER_HOUR) * TIME.MS_PER_HOUR;
+  }
+
+  if (spec.mode === "minute") {
+    return relBaseT - Math.ceil((relBaseT - leftT) / TIME.MS_PER_MIN) * TIME.MS_PER_MIN;
+  }
+
+  // Months and years require more effort because they're not uniform in size
+  const relBaseD = new Date(relBaseT);
+  const leftD = new Date(leftT);
+  let diff;
+
+  if (spec.mode === "month") {
+    diff = (relBaseD.getUTCFullYear() - leftD.getUTCFullYear()) * 12 
+              - leftD.getUTCMonth() + relBaseD.getUTCMonth();
+  } else {
+    const diffForYears = (multiple) => {
+      const y = relBaseD.getUTCFullYear() - leftD.getUTCFullYear();
+      return Math.floor(y / multiple);
+    }
+    if (spec.mode === "year") diff = diffForYears(1);
+    if (spec.mode === "decade") diff = diffForYears(10);
+    if (spec.mode === "century") diff = diffForYears(100);
+    if (spec.mode === "millenium") diff = diffForYears(1000);
+  }
+
+  let t = spec.step(relBaseT, diff * -1);
+  if (t > leftT) t = spec.step(t, -1);  // result should never be on the canvas
+/*
+//validate...
+const x = Util.timeToPx(t);
+if (x > appState.canvasViewport.left) {
+  console.log("Error: " + x);
+}
+
+const t2 = spec.step(t, 1);
+const x2 = Util.timeToPx(t2);
+if (x2 <= appState.canvasViewport.left) {
+  console.log("Error: " + x2);
+}
+*/
+  return t;
+}
+
+
+
+
 
 // *********************************************************************************
 export function debugVars() {
   const ctx = canvas.getContext('2d');
   const leftLabel = window.innerWidth - 300;
   const leftValue = window.innerWidth - 200;
-  let top = window.innerHeight - 95;
+  let top = window.innerHeight - 200;
 
   ctx.save();
   ctx.font = DRAW.LABEL_FONT;
   ctx.fillStyle = 'rgba(9, 247, 49, 0.5)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
+
+  const round = (value) => {
+    return Math.round(value*1000)/1000;    // need to test
+  };
+
+  const display = (label, value) => {
+    ctx.fillText(label, leftLabel, top);
+    ctx.fillText(value, leftValue, top);
+    top += 20;
+  };
   
   const spec = getTickSpec();
+  const relMode = (appState.selected.item != null);
+  const labelSpec = relMode ? tickSpecRelative.get(spec.mode) : spec;
   const tickWidth = spec.msPerTick / appState.msPerPx;
-  const t = Util.pxToTime(0);
-  
-  ctx.fillText("tickSpec:", leftLabel, top);
-  ctx.fillText(spec.mode, leftValue, top);
-  top += 20;
-  ctx.fillText("log10(msPerPx):", leftLabel, top);
-  ctx.fillText(Math.round(Math.log10(appState.msPerPx)*1000)/1000, leftValue, top);
-  top += 20;
-  ctx.fillText("tickWidth:", leftLabel, top);
-  ctx.fillText(Math.round(tickWidth*1000)/1000, leftValue, top);
-  /*
-  top += 20;
-  ctx.fillText("t:", leftLabel, top);
-  ctx.fillText(Math.round(t*1000)/1000, leftValue, top);
-  */
+  const t = appState.offsetMs + TIME.EPOCH;
+
+  display("tickSpeck:", spec.mode);
+  display("log10(msPerPx):", Math.round(Math.log10(appState.msPerPx)*1000)/1000);
+  //display("tickWidth:", round(tickWidth, 3));
+  //display("label:", labelSpec.label[0].text(t));
+  //display("majorLabel:", labelSpec.majorLabel(t));
+  //display("cornerLabel:", (labelSpec.cornerLabel) ? labelSpec.cornerLabel(t) : "");
 
   ctx.restore();
 };
