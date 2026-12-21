@@ -40,3 +40,16 @@ initializeCanvas();
 initializeMobileCanvas();
 
 initializeApp();
+
+
+/*
+function display(d) {
+  console.log(d.toLocaleString(undefined, {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'UTC'}));
+}
+
+const st = "2020-02-29";
+appState.relDateMode.dayOfMonth = new Date(st).getUTCDate();
+let d = new Date(st);
+const t = addYearsSafe(d.getTime(), -4)
+display(new Date(t));
+*/
