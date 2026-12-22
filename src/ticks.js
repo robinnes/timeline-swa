@@ -167,10 +167,22 @@ export const tickSpecRelative = new Map([
 
 export function getTickSpec() {
   // iterate tickSpec until current zoom level (msPerPx) would produce ticks at minimum MIN_WIDTH pixels
+  let target = Math.max(appState.msPerPx * TICK.MIN_WIDTH);
+
+  // in "relative date mode", set a floor on the target msPerPx to prevent zooming in too far
+  const rd = appState.relDateMode;
+  if (rd.active) target = Math.max(target, tickSpec.get(rd.prec).msPerTick);
+
   let spec = null;
-  for (const value of tickSpec.values()) {
-    if (value.msPerTick >= appState.msPerPx * TICK.MIN_WIDTH) {
-      spec = value;
+  for (const ts of tickSpec.values()) {
+
+    /*console.log({msPerPx:Math.round(appState.msPerPx / 10000, 0),
+      relMsPerTick:Math.round(tickSpec.get(rd.prec)?.msPerTick / 10000, 0),
+      target:Math.round(target / 10000, 0),
+      specMode:ts.mode, specMsPerTick:Math.round(ts.msPerTick / 10000)});*/
+
+    if (ts.msPerTick >= target) {
+      spec = ts;
       break;
     }
   }
