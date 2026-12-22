@@ -167,10 +167,22 @@ export const tickSpecRelative = new Map([
 
 export function getTickSpec() {
   // iterate tickSpec until current zoom level (msPerPx) would produce ticks at minimum MIN_WIDTH pixels
+  let target = Math.max(appState.msPerPx * TICK.MIN_WIDTH);
+
+  // in "relative date mode", set a floor on the target msPerPx to prevent zooming in too far
+  const rd = appState.relDateMode;
+  if (rd.active) target = Math.max(target, tickSpec.get(rd.prec).msPerTick);
+
   let spec = null;
-  for (const value of tickSpec.values()) {
-    if (value.msPerTick >= appState.msPerPx * TICK.MIN_WIDTH) {
-      spec = value;
+  for (const ts of tickSpec.values()) {
+
+    /*console.log({msPerPx:Math.round(appState.msPerPx / 10000, 0),
+      relMsPerTick:Math.round(tickSpec.get(rd.prec)?.msPerTick / 10000, 0),
+      target:Math.round(target / 10000, 0),
+      specMode:ts.mode, specMsPerTick:Math.round(ts.msPerTick / 10000)});*/
+
+    if (ts.msPerTick >= target) {
+      spec = ts;
       break;
     }
   }
@@ -311,10 +323,7 @@ export function drawTicks() {
   }
 
   // Tick lines and labels across the top
-  ctx.lineWidth = 1;
-  for (let i=0; i<10000; i++){
-    if (t > t1 + 2 * tickWidth) break;
-
+  while (t < t1 + 2 * tickWidth) {
     const x = Util.timeToPx(t); // Math.round + 0.5
     
     // major = whether this is a "major" tick (1st of month, Jan 1, decade start, etc)
@@ -405,13 +414,14 @@ function locateBaseRelTimestamp(relBaseT, leftT, spec) {
   let diff;
 
   if (spec.mode === "month") {
-    diff = (relBaseD.getUTCFullYear() - leftD.getUTCFullYear()) * 12 
-              - leftD.getUTCMonth() + relBaseD.getUTCMonth();
+    diff = Calendar.fullMonthsBetween(leftD, relBaseD);
+
   } else {
     const diffForYears = (multiple) => {
-      const y = relBaseD.getUTCFullYear() - leftD.getUTCFullYear();
+      const y = Calendar.fullYearsBetween(leftD, relBaseD);
       return Math.floor(y / multiple);
     }
+
     if (spec.mode === "year") diff = diffForYears(1);
     if (spec.mode === "decade") diff = diffForYears(10);
     if (spec.mode === "century") diff = diffForYears(100);
@@ -420,24 +430,22 @@ function locateBaseRelTimestamp(relBaseT, leftT, spec) {
 
   let t = spec.step(relBaseT, diff * -1);
   if (t > leftT) t = spec.step(t, -1);  // result should never be on the canvas
-/*
-//validate...
-const x = Util.timeToPx(t);
-if (x > appState.canvasViewport.left) {
-  console.log("Error: " + x);
-}
 
-const t2 = spec.step(t, 1);
-const x2 = Util.timeToPx(t2);
-if (x2 <= appState.canvasViewport.left) {
-  console.log("Error: " + x2);
-}
-*/
+  /*
+  //validate...
+  const x = Util.timeToPx(t);
+  if (x > appState.canvasViewport.left) {
+    console.log("Error: " + x);
+  }
+
+  const t2 = spec.step(t, 1);
+  const x2 = Util.timeToPx(t2);
+  if (x2 <= appState.canvasViewport.left) {
+    console.log("Error: " + x2);
+  }
+  */
   return t;
 }
-
-
-
 
 
 // *********************************************************************************

@@ -4,19 +4,25 @@ import {appState} from './canvas.js';
 
 
 export function startOfMillenium(t) { return yearFloor(t, 1000); }
-export function addMillenia(t, n){ const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+ n*1000); return d.getTime(); }
+export function addMillenia(t, n) { return addYears(t, n * 1000)};
 
 export function startOfCentury(t) { return yearFloor(t, 100); }
-export function addCenturies(t, n){ const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+ n*100); return d.getTime(); }
+export function addCenturies(t, n) { return addYears(t, n * 100)};
 
 export function startOfDecade(t) { return yearFloor(t, 10); }
-export function addDecades(t, n){ const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+ n*10); return d.getTime(); }
+export function addDecades(t, n) { return addYears(t, n * 10)};
 
 export function startOfYear(t){ const d = new Date(t); d.setUTCMonth(0,1); d.setUTCHours(0,0,0,0); return d.getTime(); }
-export function addYears(t, n){ const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+n); return d.getTime(); }
+export function addYears(t, n) {
+  if (appState.relDateMode.active) return addYearsSafe(t, n);
+  const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+n); return d.getTime();
+}
 
 export function startOfMonth(t){ const d = new Date(t); d.setUTCDate(1); d.setUTCHours(0,0,0,0); return d.getTime(); }
-export function addMonths(t, n){ const d = new Date(t); d.setUTCMonth(d.getUTCMonth()+n); return d.getTime(); }
+export function addMonths(t, n) {
+  if (appState.relDateMode.active) return addMonthsSafe(t, n);
+  const d = new Date(t); d.setUTCMonth(d.getUTCMonth()+n); return d.getTime();
+}
 
 export function startOfDay(t){ const d = new Date(t); d.setUTCHours(0,0,0,0); return d.getTime(); }
 export function addDays(t, n){ return t + n * TIME.MS_PER_DAY; }
@@ -26,6 +32,7 @@ export function addHours(t, n){return t + n * TIME.MS_PER_HOUR; }
 
 export function startOfMinute(t){ const d = new Date(t); d.setUTCSeconds(0,0); return d.getTime(); }
 export function addMinutes(t, n){return t + n * TIME.MS_PER_MIN; }
+
 
 /************************** Format tick labels **************************/
 
@@ -81,7 +88,7 @@ export function formatMinuteFull(t) {
 /************************** Labels for relative mode **************************/
 
 function getRelDate(t, prec) {
-
+  // Return requested (per prec) date components of timestamp t relative to relDate 
   let relBaseT = appState.relDateMode.ts; 
   let relBaseD = new Date(relBaseT);
   const tD = new Date(t);
@@ -89,14 +96,12 @@ function getRelDate(t, prec) {
   const y = fullYearsBetween(relBaseD, tD);
   if (prec === "year") return { y };
 
-  relBaseD.setUTCFullYear(relBaseD.getUTCFullYear() + y);  // move date forward y years
-  const m = fullMonthsBetween(relBaseD, tD);
+  if (y != 0) relBaseT = addYearsSafe(relBaseT, y);  // move date forward y years
+  const m = fullMonthsBetween(new Date(relBaseT), tD);
   if (prec === "month") return { m, y };
-
-  relBaseD.setUTCMonth(relBaseD.getMonth() + m);  // move date forward m months
+  if (m != 0) relBaseT = addMonthsSafe(relBaseT, m); // move date forward m months
 
   // from here we can use timestamp math...
-  relBaseT = relBaseD.getTime();
   let d;
   if (t >= relBaseT) d = Math.floor((t - relBaseT) / TIME.MS_PER_DAY);
   else d = Math.ceil((t - relBaseT) / TIME.MS_PER_DAY);
@@ -204,6 +209,68 @@ export function formatRelMinuteAbbr(t) {
   return `${m} min${m > 1 ? "s" : ""}`;
 }
 
+/*** date math functions that use the perserved day-of-month ***/
+
+export function addMonthsSafe(t, n) {
+  const result = new Date(t);
+  const preferredDay = appState.relDateMode.dayOfMonth;
+
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + n);
+
+  const lastDay = new Date(result);
+  lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+
+  result.setUTCDate(Math.min(preferredDay, lastDay.getUTCDate()));
+
+  return result.getTime();
+}
+
+export function addYearsSafe(t, n) {
+  const d = new Date(t);
+  const preferredDay = appState.relDateMode.dayOfMonth;
+
+  d.setUTCDate(1);
+  d.setUTCFullYear(d.getUTCFullYear() + n);
+
+  const lastDay = new Date(d);
+  lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+
+  d.setUTCDate(Math.min(preferredDay, lastDay.getUTCDate()));
+
+  return d.getTime();
+}
+
+export function fullMonthsBetween(d1, d2) {
+  let m = (d2.getUTCFullYear() - d1.getUTCFullYear()) * 12
+        + d2.getUTCMonth() - d1.getUTCMonth();
+
+  const d = addMonthsSafe(new Date(d1), m);
+
+  if (d2 >= d1 && d > d2) {
+    m--;
+  } else if (d2 < d1 && d < d2) {
+    m++;
+  }
+
+  return m;
+}
+
+export function fullYearsBetween(d1, d2) {
+  let y = d2.getUTCFullYear() - d1.getUTCFullYear();
+
+  const t = addYearsSafe(d1.getTime(), y);
+
+  if (d2 >= d1 && t > d2.getTime()) {
+    y--;
+  } else if (d2 < d1 && t < d2.getTime()) {
+    y++;
+  }
+
+  return y;
+}
+
+
 /************************** Utility functions **************************/
 
 export function timeZoneNow(){
@@ -259,34 +326,8 @@ export function isoStringToTs(st) {
 }
 
 
-function fullMonthsBetween(d1, d2) {
-  let m = ((d2.getUTCFullYear() - d1.getUTCFullYear()) * 12) +
-          (d2.getUTCMonth() - d1.getUTCMonth());
+/************************** debug **************************/
 
-  const t1 = new Date(d1).setUTCMonth(d1.getUTCMonth() + m);
-  const t2 = d2.getTime();
-
-  if (d2 > d1) {
-    if (t1 > t2) m -= 1;
-  } else {
-    if (t2 > t1) m += 1;
-  }
-  return m;
-}
-
-function fullYearsBetween(d1, d2) {
-  // return the number of full years between dates d1 and d2
-  let y = d2.getUTCFullYear() - d1.getUTCFullYear();
-
-  // apply the raw difference and check whether it was too much
-  const t1 = new Date(d1).setUTCFullYear(d1.getUTCFullYear() + y);
-  const t2 = d2.getTime();
-
-  // if it was too much, adjust in the right direction
-  if (d2 > d1) {
-    if (t1 > t2) y -= 1;
-  } else {
-    if (t2 > t1) y += 1;
-  }
-  return y;
+function logDate(d) {
+  console.log(d.toLocaleString(undefined, {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'UTC'}));
 }

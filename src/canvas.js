@@ -66,7 +66,8 @@ export const appState = {
   relDateMode: {
     active: false,
     ts: null,
-    prec: null
+    prec: null,
+    dayOfMonth: null
   },
   views:[],
   configuration: null
@@ -941,6 +942,7 @@ function enterRelativeDateMode(item) {
   const cd = item.dateSpecification === "point" ? item.date : item.dateFrom;  // compound date
   appState.relDateMode.ts = cd.ts;
   appState.relDateMode.prec = cd.prec;
+  appState.relDateMode.dayOfMonth = new Date(cd.ts).getUTCDate();
   appState.relDateMode.active = true;
 }
 
