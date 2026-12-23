@@ -3,7 +3,6 @@ export const TIME = {
   MS_PER_DAY: 86400000, // 1000*60*60*24
   MS_PER_HOUR: 3600000, // 1000*60*60
   MS_PER_MIN: 60000, // 1000*60
-  MS_SINCE_ZERO: 62167219200000,  // ms between year 0 and our 1/1/1970 based representation
   ZOOM_FACTOR: 1.1,  // zoom speed applied to wheel and incremental panning 1.1
   PAN_FACTOR: 200,  // zoom speed for panning in fixed pan mode (arrow keys)
   MIN_MS_PER_PX: 1000,        // 5 minutes per pixel (very zoomed in) --1000 * 60 * 5
@@ -32,6 +31,7 @@ export const DRAW = {
   DEFAULT_LINE_COLOR: "blue",
   THUMB_SIZE: 128,        // size in square pixes of native thumbnail image (54)
   THUMB_LABEL_SIZE: 36,  // size rendered on the canvas
+  THUMB_EDIT_SIZE: 72,   // size on edit timeline and view panels
   THUMB_LABEL_ROWS: 2,   // the number of rows in labels needed to accommodate a thumbnail
   MIN_VIEW_CEILING: 280,  // minimum height above the selected view
   BUBBLE_HEADROOM: 52   // enforced margin between highest bubble and the line above it
@@ -81,5 +81,3 @@ export const TOUCH = {
   TAP_MAX_MOVE: 10,
   SIMULATE_MODE: false  // force pointer event handlers in mobile.js, even with a mouse
 };
-
-//export const CONTAINER = 'timelines';

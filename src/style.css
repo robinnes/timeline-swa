@@ -398,16 +398,14 @@ aside.sidebar {
 
 .thumb__right {
   display: flex;
-  align-items: flex-start;  /* top aligned */
-  margin-left: auto;        /* push to far right */
+  align-items: flex-start;
+  margin-left: auto;
   gap: 4px;
-  min-height: 42px;
+  min-height: 52px;
+  position: relative;
 }
 
 .thumbnail-img {
-  /*width: 72px;
-  height: 72px;
-  border-radius: 6px;*/
   object-fit: cover;
   border: 1px solid rgba(255,255,255,0.14);
   background: rgba(0,0,0,0.2);
@@ -415,6 +413,43 @@ aside.sidebar {
 
 .thumbnail-img[hidden] {
   display: none;
+}
+
+.thumbnail-close-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+
+  padding: 0px 2px;
+  font-size: 16px;
+  line-height: 13px;
+  font-weight: 600;
+
+  background: transparent;
+  border: 1px solid white;
+  border-radius: 0;
+  color: white;
+  cursor: pointer;
+
+  text-shadow: 0 0 3px black;
+  box-shadow: 0 0 2px black;
+
+  opacity: 0;
+  pointer-events: none;
+}
+
+.thumb__right:hover .thumbnail-close-btn,
+.thumbnail-close-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .thumbnail-close-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /****************************** Action button *******************************/

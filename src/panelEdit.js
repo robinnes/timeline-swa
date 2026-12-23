@@ -801,6 +801,8 @@ export function updateThumbnailEdit(subject, prefix) {
   closeBtn.disabled = !canUseThumbnails;
 
   if (editImg) {
+    editImg.width = DRAW.THUMB_EDIT_SIZE;
+    editImg.height = DRAW.THUMB_EDIT_SIZE;
     if (thumb) {
       editImg.src = thumb;
       editImg.hidden = false;
