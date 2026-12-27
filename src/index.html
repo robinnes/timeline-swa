@@ -79,7 +79,7 @@
                     </div>
                     <textarea id="edit-item-label" class="edit-textarea" rows="2"></textarea>
                   </section>
-                  
+
                   <!-- Thumbnail section -->
                   <section class="sidebar__section">
                     <label for="select-thumbnail-btn" class="control-label">Thumbnail</label>
@@ -245,7 +245,60 @@
                     <label for="edit-timeline-title" class="control-label">Title</label>
                     <input type="text" id="edit-timeline-title" class="edit-text" />
                   </section>
-                  <section class="sidebar__section">
+
+                  <!-- Relative chronology + Thumbnail -->
+                  <section class="sidebar__section chronology-thumb-row">
+
+                    <!-- Relative chronology -->
+                    <div class="chronology__section">
+                      <label class="control-label">Relative chronology</label>
+
+                      <label class="chronology__toggle">
+                        <input type="checkbox" id="timeline-relative-chronology">
+                        Display relative dates
+                      </label>
+
+                      <div class="chronology__reference">
+                        <button class="action-btn action-btn-small"
+                                id="select-timeline-reference-date-btn"
+                                title="Select reference date"
+                                disabled>Select</button>
+
+                        <span class="chronology__date is-empty"
+                              id="timeline-reference-date">Not set</span>
+
+                        <button class="chronology__close-btn"
+                                id="close-timeline-reference-date-btn"
+                                title="Remove reference date"
+                                aria-label="Remove reference date"
+                                disabled hidden>×</button>
+                      </div>
+                    </div>
+
+                    <!-- Thumbnail -->
+                    <div class="chronology-thumb__thumbnail">
+                      <label for="select-timeline-thumbnail-btn"
+                            class="control-label">Thumbnail</label>
+
+                      <div class="thumb__section">
+                        <button class="action-btn action-btn-small"
+                                id="select-timeline-thumbnail-btn">Select</button>
+
+                        <div class="thumb__right">
+                          <img class="thumbnail-img"
+                              id="timeline-thumb-edit-img"
+                              alt="Edit timeline thumbnail"/>
+
+                          <button class="thumbnail-close-btn"
+                                  id="close-timeline-thumbnail-btn"
+                                  title="Remove thumbnail"
+                                  aria-label="Remove thumbnail">×</button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!--<section class="sidebar__section">
                     <label for="select-timeline-thumbnail-btn" class="control-label">Thumbnail</label>
                     <div class="thumb__section">
                       <button class="action-btn action-btn-small" id="select-timeline-thumbnail-btn">Select</button>
@@ -259,7 +312,7 @@
                                 aria-label="Remove thumbnail">×</button>
                       </div>
                     </div>
-                  </section>
+                  </section>-->
                   <section class="sidebar__section">
                     <label for="edit-timeline-details" class="control-label">Details</label>
                     <textarea id="edit-timeline-details" class="edit-textarea" rows="8"></textarea>
@@ -278,7 +331,60 @@
                 </div>
                 <!-- Tag subpanel -->
                 <div id="subpanel-edit-timeline-tag" class="subpanel" hidden inert>
-                  <section class="sidebar__section">
+
+                  <!-- Relative chronology + Thumbnail -->
+                  <section class="sidebar__section chronology-thumb-row">
+
+                    <!-- Relative chronology -->
+                    <div class="chronology__section">
+                      <label class="control-label">Relative chronology</label>
+
+                      <label class="chronology__toggle">
+                        <input type="checkbox" id="tag-relative-chronology">
+                        Display relative dates
+                      </label>
+
+                      <div class="chronology__reference">
+                        <button class="action-btn action-btn-small"
+                                id="select-tag-reference-date-btn"
+                                title="Select reference date"
+                                disabled>Select</button>
+
+                        <span class="chronology__date is-empty"
+                              id="tag-reference-date">Not set</span>
+
+                        <button class="chronology__close-btn"
+                                id="close-tag-reference-date-btn"
+                                title="Remove reference date"
+                                aria-label="Remove reference date"
+                                disabled hidden>×</button>
+                      </div>
+                    </div>
+
+                    <!-- Thumbnail -->
+                    <div class="chronology-thumb__thumbnail">
+                      <label for="select-tag-thumbnail-btn"
+                            class="control-label">Thumbnail</label>
+
+                      <div class="thumb__section">
+                        <button class="action-btn action-btn-small"
+                                id="select-tag-thumbnail-btn">Select</button>
+
+                        <div class="thumb__right">
+                          <img class="thumbnail-img"
+                              id="tag-thumb-edit-img"
+                              alt="Edit tag thumbnail"/>
+
+                          <button class="thumbnail-close-btn"
+                                  id="close-tag-thumbnail-btn"
+                                  title="Remove thumbnail"
+                                  aria-label="Remove thumbnail">×</button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!--<section class="sidebar__section">
                     <label for="select-tag-thumbnail-btn" class="control-label">Thumbnail</label>
                     <div class="thumb__section">
                       <button class="action-btn action-btn-small" id="select-tag-thumbnail-btn">Select</button>
@@ -292,7 +398,8 @@
                                 aria-label="Remove thumbnail">×</button>
                       </div>
                     </div>
-                  </section>
+                  </section>-->
+
                   <section class="sidebar__section">
                     <label for="edit-tag-details" class="control-label">Details</label>
                     <textarea id="edit-tag-details" class="edit-textarea" rows="8"></textarea>

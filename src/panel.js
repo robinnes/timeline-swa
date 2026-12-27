@@ -196,7 +196,7 @@ export function setSidebarItemReadOnly(item) {
   //$("item-label").textContent = item.label ?? '';
   $("item-label").innerHTML = item.label;
 
-  $("item-date").innerHTML = Calendar.formatItemDates(item);;
+  $("item-date").innerHTML = appState.relChronMode.active ? "" : Calendar.formatItemDates(item);
 
   // if details looks like HTML, show as HTML; otherwise plain-text
   const isHtml = /<[a-z][\s\S]*>/i.test(item.details);  // necessary?

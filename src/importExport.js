@@ -1,12 +1,13 @@
 import * as Util from './util.js';
+import * as Calendar from './calendar.js';
 import {DRAW} from './constants.js';
 import {loadItemImageFromStorage} from './database.js';
-import {serializeCompoundDate, initializeTimeline, initializeView} from './timeline.js';
+import {serializeCompoundDate, serializeRelativeChronology, initializeTimeline, initializeView} from './timeline.js';
 import {appState, timelineCache, draw} from './canvas.js';
 import {positionViews} from './render.js';
 import {showModalDialog} from './confirmDialog.js';
 import {clearCachedImagesForTimeline} from './image.js';
-
+import {tickSpec} from './ticks.js';
 
 /******************************* Export timeline *******************************/
 
@@ -126,7 +127,8 @@ async function timelineExportString(tl) {
       parentId: tag.parentId,
       order: tag.order,
       image: await serializeImageForExport(tag, tl),
-      details: tag.details
+      details: tag.details,
+      relativeChronology: serializeRelativeChronology(tag.relativeChronology)
     }))
   );
 
@@ -143,6 +145,7 @@ async function timelineExportString(tl) {
     title: tl.title,
     details: tl.details,
     image: await serializeImageForExport(tl, tl),
+    relativeChronology: serializeRelativeChronology(tl.relativeChronology),
     tags,
     items
   };
@@ -260,6 +263,7 @@ async function viewExportString(vw, tl) {
     title: subject.label ?? tl.title,
     details: subject.details ?? tl.details,
     image: await serializeImageForExport(subject, tl),
+    relativeChronology: serializeRelativeChronology(subject.relativeChronology),
 
     items
   };
@@ -494,8 +498,17 @@ function validateTimelineImport(data) {
 
   validateImportedEntities(data.tags ?? [], "tag", ids);
   validateImportedEntities(data.items, "item", ids);
+  validateRelativeChronology(
+    data.relativeChronology,
+    "The imported timeline or view"
+  );
 
   for (const tag of data.tags ?? []) {
+
+    validateRelativeChronology(
+      tag.relativeChronology,
+      `Tag "${tag.label}"`
+    );
 
     if (tag.parent != null) {
       throw new Error(
@@ -673,6 +686,54 @@ function validateTagHierarchy(tagsById) {
   }
 }
 
+function validateRelativeChronology(rc, subjectLabel) {
+
+  if (rc == null) return;
+
+  if (
+    typeof rc !== "object" ||
+    Array.isArray(rc) ||
+    typeof rc.enabled !== "boolean"
+  ) {
+    throw new Error(
+      `${subjectLabel} has invalid relativeChronology.`
+    );
+  }
+
+  const d = rc.referenceDate;
+
+  if (d == null) return;
+
+  if (
+    typeof d !== "object" ||
+    Array.isArray(d) ||
+    !tickSpec.has(d.prec)
+  ) {
+    throw new Error(
+      `${subjectLabel} has an invalid reference date.`
+    );
+  }
+
+  let ts;
+
+  try {
+    ts = typeof d.ts === "string"
+      ? Calendar.isoStringToTs(d.ts)
+      : d.ts;
+  } catch {
+    ts = NaN;
+  }
+
+  if (
+    !Number.isFinite(ts) ||
+    !Number.isFinite(new Date(ts).getTime())
+  ) {
+    throw new Error(
+      `${subjectLabel} has an invalid reference date timestamp.`
+    );
+  }
+
+}
 
 /******************************* Merge / Overwrite timeline *******************************/
 
@@ -724,7 +785,8 @@ async function mergeImportedTimeline(tl, data, mode) {
 
     title: tl.title,
     details: tl.details,
-    image: tl.image
+    image: tl.image,
+    relativeChronology: tl.relativeChronology
   };
 
   normalizeImportedTagOrder(
@@ -756,6 +818,10 @@ async function mergeImportedTimeline(tl, data, mode) {
     );
   }
 
+  if (overwrite || data.relativeChronology !== undefined) {
+    result.relativeChronology = data.relativeChronology ?? undefined;
+  }
+
   return result;
 }
 
@@ -782,6 +848,7 @@ async function mergeImportedView(tl, data) {
     parentId: null,
     order: nextRootTagOrder(tl),
     details: data.details ?? null,
+    relativeChronology: data.relativeChronology ?? undefined,
     image: await deserializeImportedImage(data.image, tagId)
   };
 
@@ -847,7 +914,8 @@ async function mergeImportedView(tl, data) {
     // A view import never changes timeline-level metadata.
     title: tl.title,
     details: tl.details,
-    image: tl.image
+    image: tl.image,
+    relativeChronology: tl.relativeChronology
   };
 }
 
@@ -1012,11 +1080,13 @@ async function deserializeImportedTag(source, index) {
     parentId: source.parentId ?? null,
     order: source.order ?? index,
     details: source.details ?? null,
+    relativeChronology: source.relativeChronology ?? undefined,
     image: await deserializeImportedImage(
       source.image,
       source.id
     )
   };
+
 }
 
 async function deserializeImportedItem(source) {
@@ -1101,6 +1171,7 @@ function commitImport(tl, result) {
     title: tl.title,
     details: tl.details,
     image: tl.image,
+    relativeChronology: tl.relativeChronology,
     dirty: tl._dirty
   };
 
@@ -1132,6 +1203,7 @@ function commitImport(tl, result) {
     tl.title = result.title;
     tl.details = result.details;
     tl.image = result.image;
+    tl.relativeChronology = result.relativeChronology;
 
     initializeTimeline(tl);
 
@@ -1185,6 +1257,7 @@ function commitImport(tl, result) {
     tl.title = previous.title;
     tl.details = previous.details;
     tl.image = previous.image;
+    tl.relativeChronology = previous.relativeChronology;
     tl._dirty = previous.dirty;
 
     initializeTimeline(tl);

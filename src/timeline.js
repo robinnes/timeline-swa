@@ -28,6 +28,15 @@ function deserializeCompoundDate(d) {
   };
 }
 
+export function serializeRelativeChronology(rc) {
+  if (!rc) return undefined;
+
+  return {
+    enabled: rc.enabled,
+    referenceDate: serializeCompoundDate(rc.referenceDate)
+  };
+}
+
 function serializeImageForSave(image) {
   // saveTimeline will save to blob storage before the pending images are stripped away
   // ensure that _pendingData is not written blob storage
@@ -45,19 +54,22 @@ export function timelineString(tl) {
     title: tl.title,
     details: tl.details,
     image: serializeImageForSave(tl.image),
+    relativeChronology: serializeRelativeChronology(tl.relativeChronology),
     tags: tl.tags.map(({
-      id, 
-      label, 
-      parentId, 
-      order, 
+      id,
+      label,
+      parentId,
+      order,
       image,
-      details}) => ({
+      details,
+      relativeChronology}) => ({
       id,
       label,
       parentId,
       order,
       image: serializeImageForSave(image),
-      details
+      details,
+      relativeChronology: serializeRelativeChronology(relativeChronology)
     })),
     items: tl.items.map(item => {
       return {
@@ -204,6 +216,19 @@ function validateTagProminence(item) {
   }
 }
 
+function initializeRelativeChronology(subject) {
+  const rc = subject.relativeChronology;
+  if (!rc) return;
+
+  rc.enabled = rc.enabled === true;
+  rc.referenceDate = deserializeCompoundDate(rc.referenceDate) ?? null;
+
+  // Remove property if no meaningful settings remain
+  if (!rc.enabled && !rc.referenceDate) {
+    delete subject.relativeChronology;
+  }
+}
+
 export function initializeTimeline(tl) {
 
   const tlKey = JSON.stringify({  // id/scope necessary to distinguish private/public copies of same tl
@@ -213,13 +238,14 @@ export function initializeTimeline(tl) {
   tl._key = tlKey;
 
   initializeTitle(tl);
+  initializeRelativeChronology(tl);
 
   const validTagIds = new Set(tl.tags.map(tag => tag.id));  // for use below
 
-  //if (tl.tags) tl.tags.forEach(initializeTag);
   for (const tag of tl.tags) {
     tag._timeline = tl;
     initializeTag(tag);
+    initializeRelativeChronology(tag);
   }
   
   for (const item of tl.items) {

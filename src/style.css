@@ -401,7 +401,9 @@ aside.sidebar {
   align-items: flex-start;
   margin-left: auto;
   gap: 4px;
-  min-height: 52px;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
   position: relative;
 }
 
@@ -450,6 +452,109 @@ aside.sidebar {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+/*************************** Relative chronology ***************************/
+
+/* Relative chronology and Thumbnail share a row */
+.chronology-thumb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Relative chronology occupies available horizontal space */
+.chronology__section {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Thumbnail occupies only the space it needs */
+.chronology-thumb__thumbnail {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.chronology-thumb__thumbnail .thumb__section {
+  gap: 4px;
+}
+
+/* Display relative dates checkbox */
+.chronology__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chronology__toggle input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Reference date selection and display */
+.chronology__reference {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 4px;
+}
+
+.chronology__reference .action-btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Reference date text */
+.chronology__date {
+  font-size: 13px;
+  color: var(--fg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chronology__date.is-empty {
+  color: var(--muted);
+}
+
+/* Dim reference date when relative chronology is disabled */
+.chronology__reference .action-btn:disabled
+  ~ .chronology__date {
+  opacity: 0.45;
+}
+
+/* Remove reference date button */
+.chronology__close-btn {
+  flex-shrink: 0;
+  padding: 0px 2px;
+  font-size: 16px;
+  line-height: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 2px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chronology__close-btn:not(:disabled):hover {
+  color: var(--fg);
+  border-color: var(--fg);
+}
+
+.chronology__close-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chronology__section:not(:has(input:checked))
+  .chronology__date.is-empty {
+  display: none;
 }
 
 /****************************** Action button *******************************/

@@ -9,6 +9,7 @@ import {saveSessionState} from './session.js';
 
 export const canvas = document.getElementById('canvas');
 export const ctx = canvas.getContext('2d');
+const sidebar = document.getElementById('sidebar');
 
 export const appState = {
   mode: "app",
@@ -63,11 +64,18 @@ export const appState = {
     pinchMidT: 0,
     pinchEverOccurred: false
   },
-  relDateMode: {
+  relChronMode: {
     active: false,
-    ts: null,
-    prec: null,
+    referenceDate: {
+      ts: null,
+      prec: null
+    },
     dayOfMonth: null
+  },
+  relDateSelectMode: {
+    active: false,
+    subject: null,
+    prefix: null
   },
   views:[],
   configuration: null
@@ -150,11 +158,9 @@ export function draw(reposition){
     drawAboutFooter();
 
   } catch (err) {
-    //debugAppendText(err.stack);
     console.error(err.message);
   }
   //Util.debugVars();
-  //debugDisplay();  // for mobile
 }
 
 export function identifyHoverElement() {
@@ -237,7 +243,7 @@ function zoom(dt) {
   // if views are repositioned, move those, too
   let vZoomComplete = true;
   for (const vw of appState.views) {
-    if (vw.newYPos) {
+      if (vw.newYPos != null) {
       const dCeiling = vw.newCeiling - vw.ceiling;
       const dYPos = vw.newYPos - vw.yPos;
       vw.ceiling += dCeiling * dt * TIME.ZOOM_SPEED;
@@ -307,6 +313,7 @@ export function initializeCanvas() {
   canvas.addEventListener('wheel', canvasWheel, {passive:false});
   canvas.addEventListener('keydown', canvasKeyDown);
   document.addEventListener('keydown', documentKeyDown);
+  sidebar.addEventListener('pointerdown', sidebarPointerDown);
 }
 
 function canvasClick(e) {
@@ -314,6 +321,12 @@ function canvasClick(e) {
   
   appState.isTouchScreen = (!e.pointerType);
   if (appState.pan.ignoreClick) return;
+
+  // mouse events handled by the dragging module when "relative date selection" mode
+  if (appState.relDateSelectMode.active) {
+    exitRelDateSelectMode();
+    return;
+  }
 
   if (appState.highlighted.linkIdx > -1) {
     // hyperlink clicked
@@ -335,25 +348,27 @@ function canvasClick(e) {
     return;
   }
 
+  // clicked in open space
   if (appState.highlighted.idx === -1) {
     appState.selected.view = null;
     appState.selected.item = null;
 
-    // clicked in open space; if side panel is open then close it
+    // if side panel is open then close it
     if (sidebarIsOpen()) {
       closeSidebar();
     } else {
       if (appState.selected.item) {  // there can be a selected item but sidebar not open
         appState.selected.item = null;
       }
-      if (appState.relDateMode.active) exitRelativeDateMode();
+      if (appState.relChronMode.active) exitRelChronMode();
     }
+    positionViews(true);
     draw();
     return;
   }
 
   const elem = screenElements[appState.highlighted.idx];
-  if (elem.type === 'tick' && !appState.relDateMode.active) {
+  if (elem.type === 'tick' && !appState.relChronMode.active) {
     // enter 'fixed pan mode' where each arrow key press moves a year/month/etc.
     appState.fixedPanMode = tickSpec.get(elem.mode);
     zoomToTick(elem.t);
@@ -361,7 +376,7 @@ function canvasClick(e) {
     // if clicked on the highlighted bubble/line/label then open it in the side panel
   } else if (elem.type === 'line' || elem.type === 'bubble' || elem.type === 'label') {
       if (e.shiftKey) {
-        enterRelativeDateMode(elem.itemPos.item);
+        enterRelChronMode(elem.itemPos.item);
       } else {
         appState.selected.item = elem.itemPos.item; // appState.highlighted.itemPos.item;
         appState.selected.timeline = appState.selected.item._timeline;
@@ -506,6 +521,11 @@ function canvasKeyDown(e) {
 function documentKeyDown(ev) {
   if (ev.key !== 'Escape') return;
 
+  if (appState.relDateSelectMode.active) {
+    exitRelDateSelectMode();
+    return;
+  }
+
   // Ignore if modal dialog is displayed; it handles Escape itself
   if (document.getElementById('confirm-dialog')?.open) return;
 
@@ -515,6 +535,11 @@ function documentKeyDown(ev) {
   }
 }
 
+function sidebarPointerDown(e) {
+  if (appState.relDateSelectMode.active) {
+    exitRelDateSelectMode();
+  }
+}
 
 /* ------------------- General navigation -------------------- */
 
@@ -768,8 +793,6 @@ export function getView(tl, tagID, origVw=null) {
 export function openView(tl, tagID=null, origVw=null, background=false) {
   const view = getView(tl, tagID, origVw);
   if (!view) return;
-
-  positionViews(true);
   
   if (!background) {
     const p = positionForView(view);
@@ -781,6 +804,7 @@ export function openView(tl, tagID=null, origVw=null, background=false) {
     appState.zoom = {isZooming:true};
   }
 
+  positionViews(true);
   return view;
 }
 
@@ -893,29 +917,36 @@ async function closeView(viewIdx) {
   }
 }
 
+export function getNewCompoundDate() {
+  // return a compound date {ts, prec} for current zoom level in the middle of the canvas
+  const prec = getTickSpec().mode;
+  const midT = Util.pxToTime(getCanvasMidX());
+  const ts = startOfTick(midT);
+
+  return {ts, prec};
+}
+
 function addNewItem(viewIdx, keyModifier) {
   const vw = appState.views[viewIdx];
   const tl = timelineCache.get(vw.tlKey);
-  
+
   const factor = Math.log10(appState.msPerPx);
-  let prom = 5;
+  let prom = DRAW.MAX_PROMINENCE;
   // smallest prominence that will fully render
-  for (let p = 5; p > 0; p--) {
+  for (let p = DRAW.MAX_PROMINENCE; p > 0; p--) {
     if (ZOOM.EVENT_MASTER[p-1].threshold < factor) break;
     prom = p;
   }
 
-  // base date precision on the current zoom level of the canvas
-  const prec = getTickSpec().mode;
-  const midT = Util.pxToTime(getCanvasMidX());
-  const ts = startOfTick(midT);
+  const cd = getNewCompoundDate();
+  
   var item = {
     id: Util.uuid(),
     itemType: 'event',
     dateSpecification: 'point',
     prominence: prom, 
     label: "New item", 
-    date: {ts:ts, prec:prec}, 
+    date: cd,
     color: "white",
     details: null,
     tagIds: vw.tagFilter ? [vw.tagFilter] : [],  // if clicked view is filtered, inherit the tag filter
@@ -936,16 +967,26 @@ function addNewItem(viewIdx, keyModifier) {
   openSelectedItem(true);
 }
 
-/* ------------------- Relative date mode -------------------- */
+/* ------------------- Relative chronology mode -------------------- */
 
-function enterRelativeDateMode(item) {
+function enterRelChronMode(item) {
   const cd = item.dateSpecification === "point" ? item.date : item.dateFrom;  // compound date
-  appState.relDateMode.ts = cd.ts;
-  appState.relDateMode.prec = cd.prec;
-  appState.relDateMode.dayOfMonth = new Date(cd.ts).getUTCDate();
-  appState.relDateMode.active = true;
+  appState.relChronMode = {
+    active: true,
+    referenceDate: {
+      ts: cd.ts,
+      prec: cd.prec
+    },
+    dayOfMonth: new Date(cd.ts).getUTCDate()
+  };
 }
 
-function exitRelativeDateMode() {
-  appState.relDateMode.active = false;
+function exitRelChronMode() {
+  appState.relChronMode.active = false;
+}
+
+export function exitRelDateSelectMode() {
+  appState.relDateSelectMode.active = false;
+  positionViews(true);
+  draw(false);
 }

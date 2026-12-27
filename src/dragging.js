@@ -1,7 +1,6 @@
 import * as Util from './util.js';
 import * as Calendar from './calendar.js';
 import {TOUCH} from './constants.js';
-//import {appState, screenElements, draw, setPointerCursor} from './canvas.js';
 import {appState, canvas, screenElements, draw, setPointerCursor} from './canvas.js';
 import {initializeItem} from './timeline.js';
 import {markDirty, forceEditItemMain} from './panelEdit.js';
@@ -112,7 +111,8 @@ function dragPointerDown(e) {
   canvas.setPointerCapture(e.pointerId);
   canvas.focus();
 
-  startDragging();
+  if (appState.relDateSelectMode.active) startRelDateDragging();
+  else startDragging();
 }
 
 function dragPointerMove(e) {
@@ -123,7 +123,8 @@ function dragPointerMove(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
 
-  drag(e);
+  if (appState.relDateSelectMode.active) relDateDrag(e);
+  else drag(e);
 }
 
 function dragPointerUp(e) {
@@ -133,7 +134,8 @@ function dragPointerUp(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
 
-  stopDragging(false);
+  if (appState.relDateSelectMode.active) stopRelDateDragging(false);
+  else stopDragging(false);
 }
 
 function dragKeyDown(e) {
@@ -147,5 +149,75 @@ function dragKeyDown(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
 
-  stopDragging(true);
+  if (appState.relDateSelectMode.active) stopRelDateDragging(true);
+  else stopDragging(true);
+}
+
+
+/* ------------------- Relative date selection mode  -------------------- */
+
+function startRelDateDragging() {
+  // start dragging the relative date selection handle
+  const rc = appState.relDateSelectMode.subject.relativeChronology;
+  
+  appState.drag = {
+    isDragging: true,
+    attribute: null,
+    start: {
+      date: rc.referenceDate,
+      dirty: appState.selected.timeline._dirty
+    }
+  };
+}
+
+function relDateDrag(e) {
+  // construct an item from the subject's reference date
+  const rc = appState.relDateSelectMode.subject.relativeChronology;  
+  const item = {
+    itemType: "event",
+    dateSpecification: "point",
+    date: rc.referenceDate
+  };
+  initializeItem(item);
+
+  // calculate the date by the mouse position
+  const prec = getTickSpec().mode;  // assume precision of the canvas
+  const t = Util.pxToTime(e.clientX);  // timestamp in center of the window
+  const pointerT = startOfTick(t);  // left of tick currently under the pointer
+  const pointerMid = Math.round((pointerT + nextTick(pointerT)) / 2);  // middle of tick currently under the pointer
+
+  if (pointerMid === item._mid) return; // only continue if the handle will move
+
+  rc.referenceDate = {
+    ts:pointerT,
+    prec:prec
+  };
+
+  updateRelDateLabel(rc.referenceDate);
+  
+  markDirty(appState.selected.timeline);
+  draw();
+}
+
+function stopRelDateDragging(revert = false) {
+  if (!revert) {
+    appState.drag.isDragging = false;
+    setPointerCursor();  // as opposed to calling draw()
+  } else {
+    // revert relativeChronology to values prior to dragging
+    const rc = appState.relDateSelectMode.subject.relativeChronology;
+    rc.referenceDate = appState.drag.start.date;
+    appState.selected.timeline._dirty = appState.drag.start.dirty;
+
+    updateRelDateLabel(rc.referenceDate);
+    appState.drag.isDragging = false;
+    draw();
+  }
+}
+
+function updateRelDateLabel(referenceDate) {
+  // update label on the side panel
+  const prefix = appState.relDateSelectMode.prefix;
+  const dateDisplay = document.getElementById(`${prefix}-reference-date`);
+  dateDisplay.textContent = Calendar.formatItemDate(referenceDate);
 }

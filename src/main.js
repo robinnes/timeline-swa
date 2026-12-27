@@ -48,7 +48,7 @@ function display(d) {
 }
 
 const st = "2020-02-29";
-appState.relDateMode.dayOfMonth = new Date(st).getUTCDate();
+appState.relChronMode.dayOfMonth = new Date(st).getUTCDate();
 let d = new Date(st);
 const t = addYearsSafe(d.getTime(), -4)
 display(new Date(t));

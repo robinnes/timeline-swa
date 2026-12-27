@@ -14,13 +14,13 @@ export function addDecades(t, n) { return addYears(t, n * 10)};
 
 export function startOfYear(t){ const d = new Date(t); d.setUTCMonth(0,1); d.setUTCHours(0,0,0,0); return d.getTime(); }
 export function addYears(t, n) {
-  if (appState.relDateMode.active) return addYearsSafe(t, n);
+  if (appState.relChronMode.active && appState.relChronMode.referenceDate != null) return addYearsSafe(t, n);
   const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear()+n); return d.getTime();
 }
 
 export function startOfMonth(t){ const d = new Date(t); d.setUTCDate(1); d.setUTCHours(0,0,0,0); return d.getTime(); }
 export function addMonths(t, n) {
-  if (appState.relDateMode.active) return addMonthsSafe(t, n);
+  if (appState.relChronMode.active && appState.relChronMode.referenceDate != null) return addMonthsSafe(t, n);
   const d = new Date(t); d.setUTCMonth(d.getUTCMonth()+n); return d.getTime();
 }
 
@@ -87,9 +87,9 @@ export function formatMinuteFull(t) {
 
 /************************** Labels for relative mode **************************/
 
-function getRelDate(t, prec) {
-  // Return requested (per prec) date components of timestamp t relative to relDate 
-  let relBaseT = appState.relDateMode.ts; 
+function getRelChronDate(t, prec) {
+  // Return requested (per prec) date components of timestamp t relative to relChron 
+  let relBaseT = appState.relChronMode.referenceDate.ts; 
   let relBaseD = new Date(relBaseT);
   const tD = new Date(t);
 
@@ -123,12 +123,12 @@ function getRelDate(t, prec) {
 /*** year ***/
 
 export function formatRelYearNum(t) {
-  const y = getRelDate(t, "year").y;
+  const y = getRelChronDate(t, "year").y;
   return `${y}`;
 }
 
 export function formatRelYearAbbr(t) {
-  const y = getRelDate(t, "year").y;
+  const y = getRelChronDate(t, "year").y;
   if (y === 0) return TICK.REL_DATE_MARKER;
   return `${y} yr${Math.abs(y) > 1 ? "s" : ""}`;
 }
@@ -136,18 +136,18 @@ export function formatRelYearAbbr(t) {
 /*** month ***/
 
 export function formatRelMonthNum(t) {
-  const m = getRelDate(t, "month").m;
+  const m = getRelChronDate(t, "month").m;
   return `${m}`; 
 }
 
 export function formatRelMonthAbbr(t) {
-  const m = getRelDate(t, "month").m;
+  const m = getRelChronDate(t, "month").m;
   if (m === 0) return TICK.REL_DATE_MARKER;
   return `${m} mo${m > 1 ? "s" : ""}`;
 }
 
 export function formatRelMonthYear(t) {
-  const rd = getRelDate(t, "month");
+  const rd = getRelChronDate(t, "month");
   if (rd.y === 0 && rd.m === 0) return TICK.REL_DATE_MARKER;
 
   const mLabel = `${rd.m} mo${rd.m > 1 ? "s" : ""}`;
@@ -162,12 +162,12 @@ export function formatRelMonthYear(t) {
 /*** day ***/
 
 export function formatRelDayNum(t) {
-  const d = getRelDate(t, "day").d;
+  const d = getRelChronDate(t, "day").d;
   return `${d}`;
 }
 
 export function formatRelDayAbbr(t) {
-  const d = getRelDate(t, "day").d;
+  const d = getRelChronDate(t, "day").d;
   if (d === 0) return TICK.REL_DATE_MARKER;
   return `${d} day${d > 1 ? "s" : ""}`;
 }
@@ -181,12 +181,12 @@ export function formatRelDayMonthYear(t) {
 /*** hour ***/
 
 export function formatRelHourNum(t) {
-  const h = getRelDate(t, "hour").h;
+  const h = getRelChronDate(t, "hour").h;
   return `${h}`;
 }
 
 export function formatRelHourAbbr(t) {
-  const h = getRelDate(t, "hour").h;
+  const h = getRelChronDate(t, "hour").h;
   if (h === 0) return TICK.REL_DATE_MARKER;
   return `${h} hr${h > 1 ? "s" : ""}`;
 }
@@ -200,12 +200,12 @@ export function formatRelHourDayMonthYear(t) {
 /*** minute ***/
 
 export function formatRelMinuteNum(t) {
-  const m = getRelDate(t, "minute").min;
+  const m = getRelChronDate(t, "minute").min;
   return `${m}`;
 }
 
 export function formatRelMinuteAbbr(t) {
-  const m = getRelDate(t, "minute").min;
+  const m = getRelChronDate(t, "minute").min;
   return `${m} min${m > 1 ? "s" : ""}`;
 }
 
@@ -213,7 +213,7 @@ export function formatRelMinuteAbbr(t) {
 
 export function addMonthsSafe(t, n) {
   const result = new Date(t);
-  const preferredDay = appState.relDateMode.dayOfMonth;
+  const preferredDay = appState.relChronMode.dayOfMonth;
 
   result.setUTCDate(1);
   result.setUTCMonth(result.getUTCMonth() + n);
@@ -228,7 +228,7 @@ export function addMonthsSafe(t, n) {
 
 export function addYearsSafe(t, n) {
   const d = new Date(t);
-  const preferredDay = appState.relDateMode.dayOfMonth;
+  const preferredDay = appState.relChronMode.dayOfMonth;
 
   d.setUTCDate(1);
   d.setUTCFullYear(d.getUTCFullYear() + n);

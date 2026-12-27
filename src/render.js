@@ -1,7 +1,7 @@
 import {DRAW, TICK, ZOOM} from './constants.js';
 import * as Util from './util.js';
-import {appState, timelineCache, screenElements, setPointerCursor, ctx, draw, getCanvasViewport} from './canvas.js';
-import {filteredItemsForView} from './timeline.js';
+import {appState, timelineCache, screenElements, setPointerCursor, ctx, draw} from './canvas.js';
+import {filteredItemsForView, initializeItem} from './timeline.js';
 
 const thumbCache = new Map(); // key: dataUrl, value: HTMLImageElement
 
@@ -27,11 +27,6 @@ export function zoomSpec(ip) {
     fade: fade,
     displayLabel: (factor < z.threshold)
   };
-}
-
-function minProminence() {
-  // return the minimum prominence for an item to display at all (fade>0)
-
 }
 
 export function isMouseOver(left, right, top, bottom) {
@@ -310,6 +305,28 @@ function drawDateHandles(itemPos) {
   }
   
   ctx.restore();
+}
+
+function drawRelDateHandle() {
+  // identify relativeChronology of the timeline or tag represented by the selected view
+  const rc = appState.relDateSelectMode.subject.relativeChronology;
+
+  // construct an "itemPos" from relativeChronology.referenceDate
+  const item = {
+    itemType: "event",
+    dateSpecification: "point",
+    date: rc.referenceDate
+  };
+  initializeItem(item);
+  const itemPos = {
+    item: item,
+    view: appState.selected.view,
+    _prominence: DRAW.MAX_PROMINENCE
+  };
+
+  // use existing functions to draw a handle and line for the relative date
+  drawDateHandles(itemPos);
+  drawItemLine(itemPos, false);
 }
 
 
@@ -772,11 +789,15 @@ export function drawItems() {
     const selected = (vw===appState.selected.view);
     drawTimelineLabel(vw, highlight || selected, highlight);  // view/timeline label
     if (tl._mode==="edit") {
-      if (appState.selected.item?._timeline===tl) {
-        const sel = vw.itemPos.find((ip) => ip.item===appState.selected.item);
-        if (sel) drawDateHandles(sel);  // date handles for selected item in edit mode
+      if (appState.relDateSelectMode.active) {
+        drawRelDateHandle();
       } else {
-        drawAddItemButton(vw)  // Add item button if edit mode (and no selection)
+        if (appState.selected.item?._timeline===tl) {
+          const sel = vw.itemPos.find((ip) => ip.item===appState.selected.item);
+          if (sel) drawDateHandles(sel);  // date handles for selected item in edit mode
+        } else {
+          drawAddItemButton(vw)  // Add item button if edit mode (and no selection)
+        }
       }
     } else {
       // if selected item displays to small for a label then show hover
@@ -939,47 +960,117 @@ export function positionLabels() {
 }
 
 export function positionViews(zoom) {
-  const view = appState.selected.view;
-  const wh = window.innerHeight;
-  let p = TICK.TICK_TOP + TICK.TICK_LABEL_HEIGHT;
-  let c = appState.views.length;
-  let reserve = 0;
-  let remain = wh - p;
-  let h = 0;
+  // Assign yPos and ceiling to each view
 
-  const calcRemaining = (height, count) => {
-    return (height/(count+1)) + (height/((count+1)*count*2));
+  const relChronForView = (view, mode = null) => {
+    // return the (enabled) relative chronology property node for the view
+    const tl = timelineCache.get(view.tlKey);
+    if (mode) {
+      if (tl._mode != mode) return null;
+    }
+    const subject = (view.tagFilter) ? tl.tags.find (t => t.id===view.tagFilter) : tl;
+    return subject.relativeChronology?.enabled ? subject.relativeChronology : null;
   };
 
-  if (c === 1) {
-    h = Math.round(remain * 0.6);
-  } else {
-    h = calcRemaining(remain, c);
+  const relChronEqual = (c1, c2) => {
+    return (c1?.enabled === c2?.enabled &&
+            c1?.referenceDate?.ts === c2?.referenceDate?.ts &&
+            c1?.referenceDate?.prec === c2?.referenceDate?.prec);
+  };
 
-    if (view) {
+  let relChron = null;     // the relativeChronology property node (if any) that will drive display
+  let relChronIdx = null;  // relChron's index in appState.views
+
+  // identify views with an enabled alternate chronology (excluding those being edited)
+  for (let i=appState.views.length-1; i>=0; i--) {
+    const rc = relChronForView(appState.views[i], "view");
+    if (rc?.enabled) {
+      relChron = rc;
+      relChronIdx = i;
+    }
+  }
+
+  let viewCount = 0;
+
+  if (!relChron) {
+    viewCount = appState.views.length;  // all views will be on the canvas
+
+    // if selected view is being edited and has an enabled alternate chronology...
+    if (appState.selected.view) relChron = relChronForView(appState.selected.view, "edit");
+
+  } else {
+    // identify how many views share the same referenceDate as relChron
+    appState.views.forEach(vw => {
+      if (relChronEqual(relChronForView(vw), relChron)) viewCount++;
+    });
+  }
+
+  // set relative chronology mode and parameters
+  if (relChron) {
+    appState.relChronMode.referenceDate = relChron.referenceDate;
+    appState.relChronMode.dayOfMonth = (!relChron.referenceDate) ? null :
+      new Date(relChron.referenceDate.ts).getUTCDate();
+    appState.relChronMode.active = true;
+  } else {
+    appState.relChronMode.active = false;
+  }
+
+  // Calculate the vertical space required for each view
+  let height = 0;
+  let reserveHeight = 0;  // separate value for the selected view
+  
+  const calcRemaining = (h, c) => {
+    return (h/(c+1)) + (h/((c+1)*c*2));
+  };
+
+  let remain = window.innerHeight - TICK.TICK_TOP + TICK.TICK_LABEL_HEIGHT;
+  if (viewCount === 1) {
+    height = Math.round(remain * 0.6);
+  } else {
+    height = calcRemaining(remain, viewCount);
+
+    if (appState.selected.view) {
       const ceiling = Math.min(DRAW.MIN_VIEW_CEILING, remain * 0.6);
-      if (h < ceiling) {
-        reserve = ceiling;
-        remain -= reserve
-        h = calcRemaining(remain, c - 1);
+      if (height < ceiling) {
+        reserveHeight = ceiling;
+        remain -= reserveHeight
+        height = calcRemaining(remain, viewCount - 1);
       }
     }      
   }
-
-  // iterate through timelines in reverse
+  
+  // iterate through the views (in reverse order); assign yPos/ceiling
+  let runningYPos = TICK.TICK_TOP + TICK.TICK_LABEL_HEIGHT;  // begin at top
   for (let i=appState.views.length-1; i>=0; i--) {
     const vw = appState.views[i];
-    const ceiling = (vw === view) ? Math.max(reserve, h) : h;
-    p += ceiling;
-    
+    let yPos = 0;
+    let ceiling = 0;
+
+    if (relChron) {
+      const rc = relChronForView(vw);
+      if (relChronEqual(rc, relChron)) {
+        ceiling = (vw === appState.selected.view) ? Math.max(reserveHeight, height) : height;
+        runningYPos += ceiling;
+        yPos = runningYPos;
+      } else {
+        // push view off the canvas, up or down depending on its position relative to relChronIdx
+        yPos = i > relChronIdx ? -300 : appState.canvasViewport.bottom + 300;
+      }
+
+    } else {
+      ceiling = (vw === appState.selected.view) ? Math.max(reserveHeight, height) : height;
+      runningYPos += ceiling;
+      yPos = runningYPos;
+    }
+
     if (zoom) {
       vw.origCeiling = vw.ceiling;
       vw.newCeiling = ceiling;
       vw.origYPos = vw.yPos;
-      vw.newYPos = Math.floor(p);
+      vw.newYPos = Math.floor(yPos);
     } else {
       vw.ceiling = ceiling;
-      vw.yPos = Math.floor(p);
+      vw.yPos = Math.floor(yPos);
     }
     
   }
