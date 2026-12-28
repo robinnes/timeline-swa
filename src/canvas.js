@@ -1,5 +1,6 @@
 import {TIME, TOUCH, ZOOM, DRAW} from './constants.js';
 import * as Util from './util.js';
+import * as Calendar from './calendar.js';
 import {drawTicks, tickSpec, getTickSpec, startOfTick} from './ticks.js';
 import {positionViews, positionLabels, drawItems, isMouseOver, drawEnvAlert, drawAboutFooter} from './render.js';
 import {sidebarIsOpen, closeSidebar, openSelectedView, openSelectedItem} from './panel.js';
@@ -77,6 +78,7 @@ export const appState = {
     subject: null,
     prefix: null
   },
+  nextNowRedraw: Infinity,  // timestamp for next time-driven redraw
   views:[],
   configuration: null
 }
@@ -191,7 +193,12 @@ export function tick(now) {
   }
  
   // carry on momentum, if there is velocity
-  if (appState.momentum.vOffsetMs === 0) return;
+  if (appState.momentum.vOffsetMs === 0) {
+    if (Calendar.timeZoneNow() >= appState.nextNowRedraw)
+      draw(false);
+
+    return;
+  }
 
   const drag = Math.exp(TIME.MU_FACTOR * dt);  // apply drag
   appState.momentum.vOffsetMs *= drag;

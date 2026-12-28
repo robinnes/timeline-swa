@@ -392,9 +392,24 @@ export function drawTicks() {
   //debugVars();
 
   // Current date/time blue line
-  const nowX = Util.timeToPx(Calendar.timeZoneNow());
-  if (nowX >= 0 && nowX <= vpRight) {
-    drawTickLine(nowX, 2, TICK.NOW_LINE_COLOR);
+  const now = Calendar.timeZoneNow();
+  const xNow = Util.timeToPx(now);
+  if (xNow >= 0 && xNow <= vpRight) {
+    drawTickLine(xNow, 2, TICK.NOW_LINE_COLOR);
+  }
+  
+  // Determine when the passage of time next requires a redraw
+  if (xNow < vpLeft) {
+    // Current time has not yet entered the visible canvas
+    appState.nextNowRedraw = Math.ceil(Util.pxToTime(vpLeft));
+
+  } else if (xNow <= vpRight) {
+    // Current time is visible; redraw after one pixel of movement
+    appState.nextNowRedraw = now + appState.msPerPx;
+
+  } else {
+    // Current time is beyond the right edge of the canvas
+    appState.nextNowRedraw = Infinity;
   }
 }
 
