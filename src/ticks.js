@@ -170,8 +170,8 @@ export function getTickSpec() {
   let target = Math.max(appState.msPerPx * TICK.MIN_WIDTH);
 
   // in "relative date mode", set a floor on the target msPerPx to prevent zooming in too far
-  const rd = appState.relDateMode;
-  if (rd.active) target = Math.max(target, tickSpec.get(rd.prec).msPerTick);
+  const rc = appState.relChronMode;
+  if (rc.active && rc.referenceDate != null) target = Math.max(target, tickSpec.get(rc.referenceDate.prec).msPerTick);
 
   let spec = null;
   for (const ts of tickSpec.values()) {
@@ -255,7 +255,11 @@ export function drawTicks() {
   ctx.font = TICK.TICK_FONT;  // need it here for calculating width
   const vpLeft = appState.canvasViewport.left;
   const vpRight = appState.canvasViewport.right;
-  const relMode = appState.relDateMode.active;  // relative mode: ticks relative to an item
+
+  // establish "relative date" and "no label" flags
+  const rc = appState.relChronMode;
+  const relMode = (rc.active && rc.referenceDate != null);
+  const noLabelMode = (rc.active && !rc.referenceDate);
 
   const spec = getTickSpec();
   const labelSpec = relMode ? tickSpecRelative.get(spec.mode) : spec;
@@ -270,8 +274,8 @@ export function drawTicks() {
   let majorT = majorSpec.start(t0);
 
   if (relMode) {  // situate base ticks according to the relative date
-    t = locateBaseRelTimestamp(appState.relDateMode.ts, t0, spec);
-    majorT = locateBaseRelTimestamp(appState.relDateMode.ts, t0, majorSpec);
+    t = locateBaseRelTimestamp(appState.relChronMode.referenceDate.ts, t0, spec);
+    majorT = locateBaseRelTimestamp(appState.relChronMode.referenceDate.ts, t0, majorSpec);
   }
 
   let cornerLabel = {};  // the static "major" tick label in the upper-left corner
@@ -280,9 +284,9 @@ export function drawTicks() {
   let pushing = false;
   
   // determine whether to present a "corner label"
-  let corner = (labelSpec.cornerLabel != null);  // if the spec provides a "cornerLabel" function
+  let corner = (labelSpec.cornerLabel != null && !noLabelMode);  // if the spec provides a "cornerLabel" function
   if (corner && relMode) {
-    if (majorT < appState.relDateMode.ts) corner = false;  // if "relative mode" and left of relBase then No
+    if (majorT < appState.relChronMode.referenceDate.ts) corner = false;  // if "relative mode" and left of relBase then No
   }
 
   if (corner) {
@@ -315,7 +319,7 @@ export function drawTicks() {
     // identify the next major tick's parent tick
     const uberSpec = tickSpec.get(majorSpec.zoomOut);
     uberLabel.t = uberSpec.start(t0);
-    if (relMode) uberLabel.t = locateBaseRelTimestamp(appState.relDateMode.ts, t0, uberSpec);
+    if (relMode) uberLabel.t = locateBaseRelTimestamp(appState.relChronMode.referenceDate.ts, t0, uberSpec);
     uberLabel.t = uberSpec.step(uberLabel.t, 1);
     uberLabel.text = labelSpec.cornerLabel(uberLabel.t);
     uberLabel.width = ctx.measureText(uberLabel.text).width;
@@ -332,22 +336,24 @@ export function drawTicks() {
 
     // draw the tick line
     drawTickLine(x, 1, major ? TICK.MAJOR_LINE_COLOR : TICK.MINOR_LINE_COLOR);
-
+    
     // determine format of tick label
     let label = null;
     let minWidth = labelSpec.label[labelSpec.label.length - 1].minWidth;  // smallest minWidth for the spec
-    if (pushing && t === pushLabel.t) {
-      label = pushLabel.text;
-    } else if (t === uberLabel.t) {
-      label = uberLabel.text;
-    } else if (major) {
-      label = labelSpec.majorLabel(t);
-    } else {
-      // iterate spec.label array
-      for (let i=0; i<labelSpec.label.length; i++) {
-        if (tickWidth >= labelSpec.label[i].minWidth) {
-          label = labelSpec.label[i].text(t);
-          break;
+    if (!noLabelMode) {
+      if (pushing && t === pushLabel.t) {
+        label = pushLabel.text;
+      } else if (t === uberLabel.t) {
+        label = uberLabel.text;
+      } else if (major) {
+        label = labelSpec.majorLabel(t);
+      } else {
+        // iterate spec.label array
+        for (let i=0; i<labelSpec.label.length; i++) {
+          if (tickWidth >= labelSpec.label[i].minWidth) {
+            label = labelSpec.label[i].text(t);
+            break;
+          }
         }
       }
     }
@@ -386,9 +392,24 @@ export function drawTicks() {
   //debugVars();
 
   // Current date/time blue line
-  const nowX = Util.timeToPx(Calendar.timeZoneNow());
-  if (nowX >= 0 && nowX <= vpRight) {
-    drawTickLine(nowX, 2, TICK.NOW_LINE_COLOR);
+  const now = Calendar.timeZoneNow();
+  const xNow = Util.timeToPx(now);
+  if (xNow >= 0 && xNow <= vpRight) {
+    drawTickLine(xNow, 2, TICK.NOW_LINE_COLOR);
+  }
+  
+  // Determine when the passage of time next requires a redraw
+  if (xNow < vpLeft) {
+    // Current time has not yet entered the visible canvas
+    appState.nextNowRedraw = Math.ceil(Util.pxToTime(vpLeft));
+
+  } else if (xNow <= vpRight) {
+    // Current time is visible; redraw after one pixel of movement
+    appState.nextNowRedraw = now + appState.msPerPx;
+
+  } else {
+    // Current time is beyond the right edge of the canvas
+    appState.nextNowRedraw = Infinity;
   }
 }
 

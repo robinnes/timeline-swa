@@ -1,8 +1,8 @@
 import * as Calendar from './calendar.js';
 import * as Util from './util.js';
-import {DRAW} from './constants.js';
-import {appState, draw, focusView, timelineCache} from './canvas.js';
-import {positionLabels} from './render.js';
+import {DRAW, TIME} from './constants.js';
+import {appState, draw, focusView, timelineCache, getNewCompoundDate} from './canvas.js';
+import {positionLabels, positionViews} from './render.js';
 import {closeTimeline, loadTimeline, saveTimeline, publishTimeline, initializeItem, initializeTitle} from './timeline.js';
 import {openSaveAsTimelineDialog} from './fileDialog.js';
 import {showModalDialog} from './confirmDialog.js';
@@ -178,6 +178,9 @@ function setSidebarViewAll(vw) {
   // thumbnail
   updateThumbnailEdit(tl, "timeline");
 
+  // Relative chronology
+  updateRelativeChronologyEdit(tl, "timeline");
+
   // tags
   renderTagsUI(tl);         // definition
 
@@ -224,6 +227,7 @@ function setSidebarTag(tag) {
   tagBtn.textContent = tabLabel;
 
   updateThumbnailEdit(tag, "tag");
+  updateRelativeChronologyEdit(tag, "tag");
 }
 
 export function forceEditItemMain() {
@@ -293,6 +297,7 @@ timelineEditBtn.addEventListener('click', (e) => {
   e.preventDefault();
   appState.selected.timeline._mode = 'edit';
   openSelectedView(false);
+  positionViews(true);
   draw();
 });
 
@@ -333,18 +338,18 @@ async function cancelTimelineEdit() {
   } else if (tl._dirty) {
     const ok = await showModalDialog({message:'Abandon changes to timeline and revert to saved version?'});
     if (!ok) return;
-    /*const retVal = await showModalDialog({message:"Abandon changes to timeline and revert to saved version?", buttons:["OK", "Cancel"]});
-      if (retVal !== "OK") return;*/
     // reload timeline from storage
     loadTimeline(tl._file).then((newTL) => {
       // update UI to new timeline object
       appState.selected.timeline = newTL;
       openSelectedView(false);
+      positionViews(true);
       draw(true);
     });
   } else {
     tl._mode = 'view';
     openSelectedView(false);
+    positionViews(true);
     draw();
   }
 }
@@ -736,6 +741,153 @@ function updateColorButtons() {
 }
 
 
+/* ------------------- Relative chronology -------------------- */
+
+// event listeners
+for (const prefix of ["timeline", "tag"]) {
+  const checkbox = document.getElementById(`${prefix}-relative-chronology`);
+  const selectBtn = document.getElementById(`select-${prefix}-reference-date-btn`);
+  const closeBtn = document.getElementById(`close-${prefix}-reference-date-btn`);
+
+  checkbox.addEventListener('change', e => {
+    setRelativeChronologyEnabled(prefix, e.target.checked);
+    //setRelDateSelectMode(false);
+    positionViews(true);
+    draw(false);
+  });
+
+  selectBtn.addEventListener('click', e => {
+    e.preventDefault();
+    enterRelDateSelectMode(prefix);
+  });
+
+  closeBtn.addEventListener('click', e => {
+    e.preventDefault();
+    setRelativeChronologyReferenceDate(prefix, null);
+    //setRelDateSelectMode(false);
+    positionViews(true);
+    draw(false);
+  });
+}
+
+function getRelativeChronologySubject(prefix) {
+  // helper function returns either the timeline or tag object associated with the selected view
+  const tl = appState.selected.timeline;
+  if (!tl) return null;
+
+  if (prefix === "timeline") return tl;
+
+  const tagId = appState.selected.view?.tagFilter;
+
+  return tagId
+    ? tl.tags.find(t => t.id === tagId) ?? null
+    : null;
+}
+
+function setRelativeChronologyEnabled(prefix, enabled) {
+  const subject = getRelativeChronologySubject(prefix);
+  if (!subject) return;
+
+  subject.relativeChronology ??= {
+    enabled: false,
+    referenceDate: null
+  };
+
+  subject.relativeChronology.enabled = enabled;
+
+  // Remove the property if no meaningful settings remain
+  if (!enabled && !subject.relativeChronology.referenceDate) {
+    delete subject.relativeChronology;
+  }
+
+  markDirty(appState.selected.timeline);
+  updateRelativeChronologyEdit(subject, prefix);
+}
+
+ function setRelativeChronologyReferenceDate(prefix, date) {
+  const subject = getRelativeChronologySubject(prefix);
+  if (!subject) return;
+
+  subject.relativeChronology ??= {
+    enabled: false,
+    referenceDate: null
+  };
+
+  subject.relativeChronology.referenceDate = date
+    ? {ts: date.ts, prec: date.prec}
+    : null;
+
+  // Remove the property if no meaningful settings remain
+  if (!subject.relativeChronology.enabled &&
+      !subject.relativeChronology.referenceDate) {
+    delete subject.relativeChronology;
+  }
+
+  markDirty(appState.selected.timeline);
+  updateRelativeChronologyEdit(subject, prefix);
+}
+
+function updateRelativeChronologyEdit(subject, prefix) {
+  const rc = subject?.relativeChronology;
+  const enabled = rc?.enabled ?? false;
+  const referenceDate = rc?.referenceDate ?? null;
+
+  const checkbox = document.getElementById(`${prefix}-relative-chronology`);
+  const selectBtn = document.getElementById(`select-${prefix}-reference-date-btn`);
+  const closeBtn = document.getElementById(`close-${prefix}-reference-date-btn`);
+  const dateDisplay = document.getElementById(`${prefix}-reference-date`);
+
+  // Checkbox
+  checkbox.checked = enabled;
+  checkbox.disabled = !subject;
+
+  // Select button
+  selectBtn.disabled = !enabled;
+
+  // Reference date display
+  dateDisplay.textContent = referenceDate
+    ? Calendar.formatItemDate(referenceDate)
+    : "Not set";
+
+  dateDisplay.classList.toggle("is-empty", !referenceDate);
+
+  // Remove reference date button
+  closeBtn.hidden = !referenceDate;
+  closeBtn.disabled = !enabled || !referenceDate;
+}
+
+function enterRelDateSelectMode(prefix) {
+  const subject = getRelativeChronologySubject(prefix);
+  appState.relDateSelectMode.subject = subject;
+  appState.relDateSelectMode.prefix = prefix;
+
+  // get its relativeChronology.referenceDate
+  const rc = subject.relativeChronology;
+
+  if (!rc.referenceDate) {
+    // if it doesn't exist, place it in the middle of the screen
+    rc.referenceDate = getNewCompoundDate();
+    updateRelativeChronologyEdit(subject, prefix);
+  } else {
+    // if it does exist, zoom the display to it
+    const newOffset = rc.referenceDate.ts - (appState.msPerPx * (appState.canvasViewport.width/2)) - TIME.EPOCH;  // center on canvas
+
+    appState.zoom = {
+      isZooming:true, 
+      origOffset:appState.offsetMs, 
+      newOffset:newOffset, 
+      origMsPerPx:appState.msPerPx,   // don't change zoom level
+      newMsPerPx:appState.msPerPx
+    };
+  }
+
+  appState.relChronMode.active = false;  // todo: restore this after...
+  appState.relDateSelectMode.active = true;
+  draw();
+  canvas.focus({preventScroll: true});
+}
+
+
 /* ------------------- Image/thumbnail -------------------- */
 
 selectItemThumbnailBtn.addEventListener('click', e => {
@@ -801,6 +953,8 @@ export function updateThumbnailEdit(subject, prefix) {
   closeBtn.disabled = !canUseThumbnails;
 
   if (editImg) {
+    editImg.width = DRAW.THUMB_EDIT_SIZE;
+    editImg.height = DRAW.THUMB_EDIT_SIZE;
     if (thumb) {
       editImg.src = thumb;
       editImg.hidden = false;

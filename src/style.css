@@ -398,22 +398,162 @@ aside.sidebar {
 
 .thumb__right {
   display: flex;
-  align-items: flex-start;  /* top aligned */
-  margin-left: auto;        /* push to far right */
+  align-items: flex-start;
+  margin-left: auto;
   gap: 4px;
-  min-height: 42px;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  position: relative;
 }
 
 .thumbnail-img {
-  /*width: 72px;
-  height: 72px;
-  border-radius: 6px;*/
   object-fit: cover;
   border: 1px solid rgba(255,255,255,0.14);
   background: rgba(0,0,0,0.2);
 }
 
 .thumbnail-img[hidden] {
+  display: none;
+}
+
+.thumbnail-close-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+
+  padding: 0px 2px;
+  font-size: 16px;
+  line-height: 13px;
+  font-weight: 600;
+
+  background: transparent;
+  border: 1px solid white;
+  border-radius: 0;
+  color: white;
+  cursor: pointer;
+
+  text-shadow: 0 0 3px black;
+  box-shadow: 0 0 2px black;
+
+  opacity: 0;
+  pointer-events: none;
+}
+
+.thumb__right:hover .thumbnail-close-btn,
+.thumbnail-close-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .thumbnail-close-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/*************************** Relative chronology ***************************/
+
+/* Relative chronology and Thumbnail share a row */
+.chronology-thumb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Relative chronology occupies available horizontal space */
+.chronology__section {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Thumbnail occupies only the space it needs */
+.chronology-thumb__thumbnail {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.chronology-thumb__thumbnail .thumb__section {
+  gap: 4px;
+}
+
+/* Display relative dates checkbox */
+.chronology__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chronology__toggle input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Reference date selection and display */
+.chronology__reference {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 4px;
+}
+
+.chronology__reference .action-btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Reference date text */
+.chronology__date {
+  font-size: 13px;
+  color: var(--fg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chronology__date.is-empty {
+  color: var(--muted);
+}
+
+/* Dim reference date when relative chronology is disabled */
+.chronology__reference .action-btn:disabled
+  ~ .chronology__date {
+  opacity: 0.45;
+}
+
+/* Remove reference date button */
+.chronology__close-btn {
+  flex-shrink: 0;
+  padding: 0px 2px;
+  font-size: 16px;
+  line-height: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 2px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chronology__close-btn:not(:disabled):hover {
+  color: var(--fg);
+  border-color: var(--fg);
+}
+
+.chronology__close-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chronology__section:not(:has(input:checked))
+  .chronology__date.is-empty {
   display: none;
 }
 

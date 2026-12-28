@@ -1,7 +1,7 @@
 import * as Util from './util.js';
 import {TOUCH} from './constants.js';
 import {addNewTimeline} from './timeline.js';
-import {appState} from './canvas.js';
+import {appState, exitRelDateSelectMode} from './canvas.js';
 import {openOpenTimelineDialog} from './fileDialog.js';
 import {getAuthState, saveSessionState, clearSessionState} from './session.js';
 
@@ -21,6 +21,8 @@ const newTimelineCreateBtn = document.getElementById('new-timeline-create-btn');
 
 // Elipsis button
 appMenuButton.addEventListener('click', () => {
+  if (appState.relDateSelectMode.active) exitRelDateSelectMode();
+
   if (appMenu.classList.contains('is-open')) closeAppMenu();
   else openAppMenu();
 });

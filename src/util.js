@@ -1,5 +1,5 @@
 import {TIME} from './constants.js';
-import {appState, getCanvasViewport, timelineCache, draw} from './canvas.js';
+import {appState, timelineCache} from './canvas.js';
 
 // --- Helper functions
 
@@ -57,14 +57,12 @@ export function sleep(ms) {
 // **********************************************************************************************************************
 
 import {DRAW} from './constants.js';
-import {zoomSpec} from './render.js';
-import { getTickSpec } from './ticks.js';
 
 export function debugVars() {
   const ctx = canvas.getContext('2d');
   const leftLabel = window.innerWidth - 300;
   const leftValue = window.innerWidth - 200;
-  let top = window.innerHeight - 240;
+  let top = window.innerHeight - 40;
 
   const round = (value) => {
     return Math.round(value*1000)/1000;    // need to test
@@ -86,60 +84,18 @@ export function debugVars() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  /*
-  const spec = getTickSpec();
-  display('', '');
-  display('', '');
-  display('mode', spec.mode);
-  display('cornerLabel', spec.cornerLabel);
-  display('majorLabel', spec.majorLabel);
-  
-  const tl = timelineCache.values().next().value;  // the first timeline in the cache
-  const i = tl?.items[0];
-  if (!i) return;
-
-  display('date', fmtDate(i.date?.ts));
-  display('_date', fmtDate(i._date));
-  display('', '');
-  
-  display('dateFrom', fmtDate(i.dateFrom?.ts));
-  display('fadeLeft', fmtDate(i.fadeLeft?.ts));
-  display('fadeRight', fmtDate(i.fadeRight?.ts));
-  display('dateTo', fmtDate(i.dateTo?.ts));
-  display('', '');
-
-  display('_tFrom', fmtDate(i._tFrom));
-  display('_fLeft', fmtDate(i._fLeft));
-  display('_fRight', fmtDate(i._fRight));
-  display('_tTo', fmtDate(i._tTo));
-  
-
-  const tl = timelineCache.values().next().value;
-  const i = tl?.items[0];
-  if (!i) return;
-  const spec = zoomSpec(i);
-  const factor = Math.log10(appState.msPerPx);
-  display('factor', round(factor));
-  display('', '');
-  display('itemType', i.itemType);
-  display('dateSpecification', i.dateSpecification);
-  display('prominence', i.prominence);
-  display('', '');
-  display('size', round(spec.size));
-  display('fade', round(spec.fade));
-  display('displayLabel', spec.displayLabel);
-  */
-
-  if (appState.views.length === 0) return;
-  const vw = appState.views[0];
-  const ip = vw.itemPos.filter(i => i.item.id === "a40d5721-90ea-40e0-bf96-c5f5127a9519")[0];
+  const vw = appState.selected.view;
+  if (!vw) return
+  const tl = timelineCache.get(vw.tlKey);
+  let lbl;
+  if (!vw.tagFilter) {
+    lbl = tl.title;
+  } else {
+    lbl = tl.tags.find(t => t.id===vw.tagFilter).label;
+  }
 
   display('', '');
-  display('', '');
-  display('yOffset', ip.yOffset);
-  display('origYOffset', ip.animate?.origYOffset);
-  display('newYOffset', ip.animate?.newYOffset);
-  
+  display('selected.view', lbl);  
 
   ctx.restore();
   
