@@ -152,9 +152,7 @@ export function draw(reposition){
     appState.highlighted.linkIdx = -1;
     drawEnvAlert();
     drawTicks();
-
     drawItems();
-
     drawAboutFooter();
 
   } catch (err) {
@@ -243,7 +241,7 @@ function zoom(dt) {
   // if views are repositioned, move those, too
   let vZoomComplete = true;
   for (const vw of appState.views) {
-      if (vw.newYPos != null) {
+    if (vw.newYPos != null) {
       const dCeiling = vw.newCeiling - vw.ceiling;
       const dYPos = vw.newYPos - vw.yPos;
       vw.ceiling += dCeiling * dt * TIME.ZOOM_SPEED;

@@ -817,7 +817,10 @@ export function drawItems() {
 
 
 /***************************** Positioning timelines and items *****************************/
-function positionLabelsForVw(vw){
+function positionLabelsForVw(vw) {
+
+  if (vw.yPos < 0 || vw.yPos > appState.canvasViewport.bottom) return;
+
   const ceiling = (vw.ceiling * -1) + DRAW.BUBBLE_HEADROOM;
   const newItemPosArray = filteredItemsForView(vw);
   
@@ -1046,7 +1049,7 @@ export function positionViews(zoom) {
     let yPos = 0;
     let ceiling = 0;
 
-    if (relChron) {
+    if (relChron && relChronIdx != null) {  // if some views are to be excluded
       const rc = relChronForView(vw);
       if (relChronEqual(rc, relChron)) {
         ceiling = (vw === appState.selected.view) ? Math.max(reserveHeight, height) : height;
@@ -1068,10 +1071,14 @@ export function positionViews(zoom) {
       vw.newCeiling = ceiling;
       vw.origYPos = vw.yPos;
       vw.newYPos = Math.floor(yPos);
+
+      appState.zoom.isZooming = true;
+      
     } else {
       vw.ceiling = ceiling;
       vw.yPos = Math.floor(yPos);
     }
     
   }
+
 }
