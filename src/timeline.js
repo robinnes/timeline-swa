@@ -157,15 +157,27 @@ export function initializeItem(i) {
     if (!i.fadeLeft) i.fadeLeft = {...i.dateFrom};
     if (!i.fadeRight) i.fadeRight = {...i.dateTo};
 
+    // these properties direct the handle locations
     i.dateFrom._mid = Math.round((i.dateFrom.ts + tickSpec.get(i.dateFrom.prec).step(i.dateFrom.ts, 1)) / 2);
     i.fadeLeft._mid = Math.round((i.fadeLeft.ts + tickSpec.get(i.fadeLeft.prec).step(i.fadeLeft.ts, 1)) / 2);
     i.fadeRight._mid = Math.round((i.fadeRight.ts + tickSpec.get(i.fadeRight.prec).step(i.fadeRight.ts, tickSpec.get(i.fadeRight.prec).inclusive ? 1 : -1)) / 2); 
     i.dateTo._mid = Math.round((i.dateTo.ts + tickSpec.get(i.dateTo.prec).step(i.dateTo.ts, tickSpec.get(i.dateTo.prec).inclusive ? 1 : -1)) / 2);
 
-    i._tFrom = i.dateFrom.ts;
+    // these properties direct rendering
+    if (tickSpec.get(i.dateFrom.prec).inclusive && i.colorLeft !== undefined && i.colorLeft !== "black") {
+      i._tFrom = i.dateFrom._mid;
+    } else {
+      i._tFrom = i.dateFrom.ts;
+    }
+    
     i._fLeft = i.fadeLeft._mid;
     i._fRight = i.fadeRight._mid;
-    i._tTo = tickSpec.get(i.dateTo.prec).inclusive ? tickSpec.get(i.dateTo.prec).step(i.dateTo.ts, 1) : i.dateTo.ts;
+
+    if (tickSpec.get(i.dateTo.prec).inclusive && i.colorRight !== undefined && i.colorRight != "black") {
+      i._tTo = i.dateTo._mid;
+    } else {
+      i._tTo = tickSpec.get(i.dateTo.prec).inclusive ? tickSpec.get(i.dateTo.prec).step(i.dateTo.ts, 1) : i.dateTo.ts;
+    }
 
     i._date = Math.round((i._fLeft + i._fRight) / 2);
   }

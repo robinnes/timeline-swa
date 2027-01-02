@@ -314,6 +314,8 @@ export function formatItemDates(item) {
       formatDayFull(item.dateTo.ts)===formatDayFull(item.dateFrom.ts))
     fTo = formatMinuteLong(item.dateTo.ts);
   
+  if (fTo === fFrom) return fFrom;
+
   return `${fFrom ?? "?"} - ${fTo ?? "?"}`;
 }
 
