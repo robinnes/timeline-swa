@@ -71,7 +71,8 @@ export const appState = {
       ts: null,
       prec: null
     },
-    dayOfMonth: null
+    dayOfMonth: null,
+    triggeredByView: false
   },
   relDateSelectMode: {
     active: false,
@@ -480,27 +481,28 @@ function canvasWheel(e) {
 function canvasKeyDown(e) {
   const midX = getCanvasMidX();
   const midT = Util.pxToTime(midX);
-  const itemNavMode = (appState.selected.item && appState.selected.view && sidebarIsOpen());
 
-  if (itemNavMode && (e.key==='ArrowRight' || e.key==='ArrowLeft')) {
-    appState.fixedPanMode = null;
+  if (sidebarIsOpen() && (e.key==='ArrowRight' || e.key==='ArrowLeft')) {
     if (e.key === 'ArrowRight') {
-      const nextItem = identifyNextItem(appState.selected.view, appState.selected.item, 1);
-      if (nextItem) {
-        appState.selected.item = nextItem;
-        openSelectedItem(false);
-        zoomToItem(appState.selected.item, false);
-      }
+      
+      const nextItem = !appState.selected.item ? 
+        identifyFirstItem(appState.selected.view) :
+        identifyNextItem(appState.selected.view, appState.selected.item, 1);
+    
+      if (nextItem) appState.selected.item = nextItem;
 
     } else if (e.key === 'ArrowLeft') {
       const previousItem = identifyPreviousItem(appState.selected.view, appState.selected.item, 1);
-      if (previousItem) {
-        appState.selected.item = previousItem;
-        openSelectedItem(false);
-        zoomToItem(appState.selected.item, false);
-      }
-
+      if (previousItem) appState.selected.item = previousItem;
     }
+
+    if (appState.selected.item) {
+      openSelectedItem(false);
+      zoomToItem(appState.selected.item, false);
+
+      appState.fixedPanMode = null;
+    }
+
   } else if (appState.fixedPanMode)  { // navigate by whole units of time (month, year, etc.)
     
     if (e.key === 'ArrowUp') {
@@ -574,6 +576,10 @@ function compareItemsForSort(a, b) {
   if (a.id < b.id) return -1;
   if (a.id > b.id) return 1;
   return 0;
+}
+
+function identifyFirstItem(view) {
+  return view.itemPos.sort((a, b) => compareItemsForSort(a.item, b.item))[0]?.item;
 }
 
 function identifyNextItem(view, e) {
@@ -976,14 +982,11 @@ function addNewItem(viewIdx, keyModifier) {
 
 function enterRelChronMode(item) {
   const cd = item.dateSpecification === "point" ? item.date : item.dateFrom;  // compound date
-  appState.relChronMode = {
-    active: true,
-    referenceDate: {
-      ts: cd.ts,
-      prec: cd.prec
-    },
-    dayOfMonth: new Date(cd.ts).getUTCDate()
-  };
+
+  appState.relChronMode.referenceDate = {ts: cd.ts, prec: cd.prec};
+  appState.relChronMode.dayOfMonth = new Date(cd.ts).getUTCDate();
+  appState.relChronMode.active = true;
+  // leave .triggeredByView alone in case it's already active 
 }
 
 function exitRelChronMode() {

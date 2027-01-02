@@ -192,11 +192,13 @@ export function setSidebarItemReadOnly(item) {
   // update read-only fields to item
   const $ = (id) => document.getElementById(id);
   
-  // view item panel
-  //$("item-label").textContent = item.label ?? '';
+  // label
   $("item-label").innerHTML = item.label;
 
-  $("item-date").innerHTML = appState.relChronMode.active ? "" : Calendar.formatItemDates(item);
+  // date(s)
+  $("item-date").innerHTML = 
+    (appState.relChronMode.active && appState.relChronMode.triggeredByView) ? "" : 
+    Calendar.formatItemDates(item);
 
   // if details looks like HTML, show as HTML; otherwise plain-text
   const isHtml = /<[a-z][\s\S]*>/i.test(item.details);  // necessary?

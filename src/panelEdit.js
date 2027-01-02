@@ -556,6 +556,7 @@ prominenceSlider?.addEventListener('input', (e) => {
 
   updateProminenceSlider();
 
+  initializeItem(item);
   draw(true);
 });
 
@@ -702,6 +703,7 @@ for (const btn of colorButtons) {
     }
     markDirty(item._timeline);
     updateColorButtons();
+    initializeItem(item);
     draw();
   });
 }

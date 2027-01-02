@@ -969,7 +969,7 @@ export function positionViews(zoom) {
     // return the (enabled) relative chronology property node for the view
     const tl = timelineCache.get(view.tlKey);
     if (mode) {
-      if (tl._mode != mode) return null;
+      if (tl?._mode != mode) return null;
     }
     const subject = (view.tagFilter) ? tl.tags.find (t => t.id===view.tagFilter) : tl;
     return subject.relativeChronology?.enabled ? subject.relativeChronology : null;
@@ -1010,12 +1010,16 @@ export function positionViews(zoom) {
 
   // set relative chronology mode and parameters
   if (relChron) {
-    appState.relChronMode.referenceDate = relChron.referenceDate;
-    appState.relChronMode.dayOfMonth = (!relChron.referenceDate) ? null :
-      new Date(relChron.referenceDate.ts).getUTCDate();
-    appState.relChronMode.active = true;
+    appState.relChronMode = {
+      active: true,
+      referenceDate: relChron.referenceDate,
+      dayOfMonth: (!relChron.referenceDate) ? null :
+        new Date(relChron.referenceDate.ts).getUTCDate(),
+      triggeredByView: true
+    };
   } else {
     appState.relChronMode.active = false;
+    appState.relChronMode.triggeredByView = false;
   }
 
   // Calculate the vertical space required for each view
@@ -1026,7 +1030,7 @@ export function positionViews(zoom) {
     return (h/(c+1)) + (h/((c+1)*c*2));
   };
 
-  let remain = window.innerHeight - TICK.TICK_TOP + TICK.TICK_LABEL_HEIGHT;
+  let remain = window.innerHeight - TICK.TICK_TOP - TICK.TICK_LABEL_HEIGHT;
   if (viewCount === 1) {
     height = Math.round(remain * 0.6);
   } else {
